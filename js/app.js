@@ -2,9 +2,10 @@ import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { createRoom, join, leave, deal, act, viewFor, ROLE } from './room.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { h, button, screen, characterView, settings, rules, segmented, section, topbar, thumb } from './ui.js';
+import { h, button, screen, characterView, currentScreen, settings, rules, segmented, section, topbar, thumb } from './ui.js';
 import { openPicker, closePicker, refreshPicker } from './picker.js';
 import { popularWorks } from './vndb.js';
+import { openHelp } from './help.js';
 import { startLocal } from './local.js';
 
 const store = {
@@ -252,6 +253,10 @@ export function poolPreview(pool) {
   else popularWorks().then(w => fill(w.items.slice(0, 8)), () => row.replaceChildren(h('p', { className: 'muted' }, '封面載入失敗')));
   return h('div', {}, h('p', { className: 'muted' }, pool.length ? `自選 ${pool.length} 項` : '目前從熱門作品抽角色'), row);
 }
+
+const helpButton = button('?', () => openHelp(currentScreen()), 'helpbtn');
+helpButton.ariaLabel = '遊戲規則';
+document.body.append(helpButton);
 
 const host = store.get(sessionStorage, 'host');
 const guest = store.get(sessionStorage, 'guest');

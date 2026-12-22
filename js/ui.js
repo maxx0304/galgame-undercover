@@ -11,6 +11,7 @@ export function h(tag, props = {}, ...kids) {
 export const button = (text, onclick, className = '') => h('button', { type: 'button', textContent: text, onclick, className });
 
 let lastKey = '';
+export const currentScreen = () => lastKey;
 // key 相同時保留捲動位置（例如別人投票造成的重畫）
 export function screen(key, body, actions = []) {
   const same = key === lastKey;
