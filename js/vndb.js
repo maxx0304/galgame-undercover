@@ -69,13 +69,34 @@ export function choosePair(cards, mode, rand = Math.random) {
   return null;
 }
 
-export async function drawPair({ poolSize, mode }) {
-  const pages = Math.ceil(poolSize / 100);
-  const page = 1 + Math.floor(Math.random() * pages);
-  const { results: vns } = await post('vn', {
-    fields: 'id', sort: 'votecount', reverse: true, results: 100, page,
+export async function searchWorks(query) {
+  const q = query.trim();
+  if (!q) return [];
+  const find = text => post('vn', {
+    filters: ['search', '=', text], fields: 'title,released,titles.lang,titles.title',
+    sort: 'searchrank', results: 12,
+  }).then(r => r.results);
+  let results = await find(q);
+  // VNDB 多半只收簡體中文名，繁體查不到時轉簡體再查
+  const simple = globalThis.OpenCC?.Converter({ from: 'tw', to: 'cn' })(q);
+  if (!results.length && simple && simple !== q) results = await find(simple);
+  return results.map(v => {
+    const title = lang => v.titles?.find(t => t.lang === lang)?.title;
+    return { id: v.id, title: title('zh-Hant') || title('zh-Hans') || title('ja') || v.title, year: v.released?.slice(0, 4) };
   });
-  const ids = shuffle(vns.map(v => v.id)).slice(0, mode === 'same' ? 1 : 12);
+}
+
+export async function drawPair({ poolSize, mode, works = [] }) {
+  let ids;
+  if (works.length) {
+    ids = shuffle(works.map(w => w.id));
+    if (ids.length === 1) mode = 'same';
+  } else {
+    const page = 1 + Math.floor(Math.random() * Math.ceil(poolSize / 100));
+    const { results: vns } = await post('vn', { fields: 'id', sort: 'votecount', reverse: true, results: 100, page });
+    ids = shuffle(vns.map(v => v.id)).slice(0, 12);
+  }
+  if (mode === 'same') ids = ids.slice(0, 1);
   const { results } = await post('character', {
     filters: ['and',
       ['vn', '=', ids.length === 1 ? ['id', '=', ids[0]] : ['or', ...ids.map(id => ['id', '=', id])]],

@@ -2,7 +2,7 @@ import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { createRoom, join, leave, deal, act, viewFor, ROLE } from './room.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { h, button, screen, characterView, settings, settingsPanel } from './ui.js';
+import { h, button, screen, characterView, settings, settingsPanel, openPicker } from './ui.js';
 import { startLocal } from './local.js';
 
 const store = {
@@ -49,6 +49,7 @@ function startHost(code, name, saved) {
   };
   const ctx = {
     host: true,
+    refresh: () => update(),
     send: action => { act(room, pid, action, true); update(); },
     get busy() { return busy; },
     get error() { return error; },
@@ -120,6 +121,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) keep
 
 // ── 房內畫面（房主與玩家共用）──
 let showCard = false;
+let picking = false; // 選作品時，別讓房間更新蓋掉搜尋畫面
 function render(v, ctx) {
   const { me } = v;
   const names = Object.fromEntries(v.players.map(p => [p.id, p.name]));
@@ -136,6 +138,7 @@ function render(v, ctx) {
   const quit = button(ctx.host ? '解散房間' : '離開', ctx.quit, 'link');
 
   if (v.phase === 'lobby') {
+    if (picking) return;
     showCard = false;
     const url = `${location.origin}${location.pathname}?room=${v.code}`;
     let qr = null;
@@ -150,7 +153,7 @@ function render(v, ctx) {
         button('複製邀請連結', e => navigator.clipboard?.writeText(url).then(() => { e.target.textContent = '已複製'; }))),
       header(`玩家 ${v.players.length} 人`, ctx.host ? '至少 3 人。這支手機要保持開著。' : '等房主開始'),
       playerList(),
-      ctx.host ? settingsPanel() : null,
+      ctx.host ? settingsPanel(() => { picking = true; openPicker(() => { picking = false; ctx.refresh(); }); }) : null,
       quit,
     ], ctx.host ? Object.assign(button(ctx.busy ? '抽角色中…' : '發牌', ctx.deal, 'primary'), { disabled: !!ctx.busy }) : []);
   }

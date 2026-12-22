@@ -57,3 +57,5 @@ details p { white-space:pre-line; }
 .muted, footer { color:var(--muted); font-size:.85rem; }
 footer { text-align:center; padding:8px; }
 a { color:var(--accent); }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.chips button { min-height:40px; border-color:var(--accent); font-size:.9rem; }

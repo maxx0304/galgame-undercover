@@ -2,7 +2,7 @@
 import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { ROLE } from './room.js';
-import { h, button, screen, characterView, settings, stepper, settingsPanel } from './ui.js';
+import { h, button, screen, characterView, settings, stepper, settingsPanel, openPicker } from './ui.js';
 import { home } from './app.js';
 
 let state;
@@ -13,7 +13,7 @@ export function startLocal(error) {
     h('header', {}, h('h2', {}, '一支手機輪流傳閱')),
     error ? h('p', { className: 'alert', role: 'alert' }, error) : null,
     h('div', { className: 'panel' }, stepper('玩家', 'players', 3, 12)),
-    settingsPanel(),
+    settingsPanel(() => openPicker(() => startLocal())),
     button('回首頁', () => home(), 'link'),
   ], button('抽角色開始', start, 'primary'));
 }
