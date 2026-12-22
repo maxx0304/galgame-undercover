@@ -1,129 +1,226 @@
 import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
+import { createRoom, join, leave, deal, act, viewFor, ROLE } from './room.js';
+import { hostPeer, joinPeer, newCode } from './net.js';
+import { h, button, screen, characterView, settings, settingsPanel } from './ui.js';
+import { startLocal } from './local.js';
 
-const app = document.getElementById('app');
-const settings = { players: 6, undercover: 1, blank: 0, poolSize: 200, mode: 'similar' };
-let state;
+const store = {
+  get: (s, k) => { try { return JSON.parse(s.getItem(k)); } catch { return null; } },
+  set: (s, k, v) => { try { s.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式 */ } },
+};
+// 存在 sessionStorage：同一分頁重新整理可接回原本座位
+const pid = store.get(sessionStorage, 'pid') || newCode() + newCode();
+store.set(sessionStorage, 'pid', pid);
 
-// 一律用文字節點，API 內容不會被當成 HTML
-function h(tag, props = {}, ...kids) {
-  const el = Object.assign(document.createElement(tag), props);
-  el.append(...kids.flat().filter(k => k !== null && k !== false));
-  return el;
-}
-const show = (...nodes) => { app.replaceChildren(...nodes); window.scrollTo(0, 0); };
-const button = (text, onclick, className = '') => h('button', { textContent: text, onclick, className });
-
-function select(label, key, options) {
-  const el = h('select', { onchange: e => { settings[key] = isNaN(e.target.value) ? e.target.value : Number(e.target.value); } },
-    options.map(([value, text]) => h('option', { value, textContent: text })));
-  el.value = settings[key];
-  return h('label', {}, label, el);
-}
-const range = (a, b, unit) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, `${a + i} ${unit}`]);
-
-function setup(error) {
-  show(
-    h('h1', {}, '誰是臥底：Galgame 版'),
-    h('div', { className: 'panel' },
-      select('玩家人數', 'players', range(3, 12, '人')),
-      select('臥底人數', 'undercover', range(1, 3, '人')),
-      select('白板人數', 'blank', range(0, 2, '人')),
-      select('作品範圍', 'poolSize', [[100, '熱門前 100'], [200, '熱門前 200'], [500, '熱門前 500']]),
-      select('出題方式', 'mode', [['similar', '不同作品的相似角色'], ['same', '同一作品的兩名角色']]),
-    ),
-    error ? h('p', { role: 'alert' }, error) : null,
-    button('抽角色開始', start, 'primary'),
-    h('p', { className: 'muted' }, '一支手機輪流傳閱。角色介紹為 VNDB 的英文原文。'),
-  );
-}
-
-async function start() {
-  let players;
-  try {
-    players = dealRoles(settings.players, settings.undercover, settings.blank);
-  } catch (e) { return setup(e.message); }
-  show(h('p', {}, '正在從 VNDB 抽角色…'));
-  try {
-    const [civilian, undercover] = await drawPairWithRetry(settings);
-    state = { players, cards: { civilian, undercover }, round: 1 };
-    handOver(0);
-  } catch (e) { setup(e.message); }
-}
-
-function handOver(i) {
-  if (i >= state.players.length) return round();
-  show(
-    h('div', { className: 'panel' },
-      h('h2', {}, `請把手機交給 ${i + 1} 號`),
-      h('p', { className: 'muted' }, '其他人不要偷看')),
-    button('我是本人，看卡片', () => card(i), 'primary'),
-  );
-}
-
-function characterView(c) {
-  return h('div', { className: 'panel' },
-    h('img', { className: 'portrait', src: c.image, alt: c.name, referrerPolicy: 'no-referrer' }),
-    h('h2', {}, c.name),
-    c.name !== c.romaji ? h('div', { className: 'muted' }, c.romaji) : null,
-    h('p', {}, `作品：${c.work}`),
-    h('div', { className: 'tags' },
-      c.traits.filter(t => ['Hair', 'Eyes', 'Personality', 'Role', 'Clothes'].includes(t.group))
-        .slice(0, 14).map(t => h('span', {}, t.name))),
-    h('p', { className: 'desc' }, c.description),
-  );
-}
-
-function card(i) {
-  const { role } = state.players[i];
-  show(
-    role === 'blank'
-      ? h('div', { className: 'panel' }, h('h2', {}, '你是白板'), h('p', {}, '你沒有角色，仔細聽別人的描述矇混過去。'))
-      : characterView(state.cards[role]),
-    button('記住了，蓋牌', () => handOver(i + 1), 'primary'),
-  );
-}
-
-function round() {
-  show(
-    h('h1', {}, `第 ${state.round} 輪`),
-    h('p', {}, '存活玩家輪流用一句話描述自己的角色，不能講出角色名或作品名。討論後投票，點選被淘汰的人。'),
-    h('div', { className: 'panel' }, state.players.map(p =>
-      Object.assign(button(`${p.no} 號${p.alive ? '' : '（已淘汰）'}`, () => eliminate(p)), { disabled: !p.alive }))),
-    button('放棄本局', () => setup()),
-  );
-}
-
-const ROLE = { civilian: '平民', undercover: '臥底', blank: '白板' };
-
-function eliminate(p) {
-  if (!confirm(`確定淘汰 ${p.no} 號？`)) return;
-  p.alive = false;
-  const next = () => {
-    const win = winner(state.players);
-    if (win) return result(win);
-    state.round++;
-    round();
+export function home(error) {
+  const name = h('input', { placeholder: '你的暱稱', maxLength: 12, value: store.get(localStorage, 'name') || '' });
+  const code = h('input', {
+    placeholder: '房間碼', maxLength: 5, autocapitalize: 'characters', autocomplete: 'off',
+    value: new URLSearchParams(location.search).get('room') || '',
+  });
+  const nickname = () => { const n = name.value.trim() || '玩家'; store.set(localStorage, 'name', n); return n; };
+  const enter = () => {
+    const c = code.value.trim().toUpperCase();
+    if (c.length !== 5) return home('房間碼是 5 個字元');
+    startGuest(c, nickname());
   };
-  show(
-    h('div', { className: 'panel' },
-      h('h2', {}, `${p.no} 號是${ROLE[p.role]}`),
-      p.role === 'blank' ? h('p', {}, '白板可以猜一次平民的角色名，大家判定是否猜中。') : null),
-    p.role === 'blank' ? button('猜中了，白板獲勝', () => result('blank')) : null,
-    button('繼續', next, 'primary'),
-  );
+  screen('home', [
+    h('header', { className: 'hero' }, h('h1', {}, '誰是臥底'), h('p', {}, 'Galgame 角色版')),
+    error ? h('p', { className: 'alert', role: 'alert' }, error) : null,
+    h('div', { className: 'panel' }, name, code, button('加入房間', enter, code.value ? 'primary' : '')),
+  ], [
+    button('建立房間（各自用手機）', () => startHost(newCode(), nickname()), code.value ? '' : 'primary'),
+    button('只有一支手機，輪流傳閱', () => startLocal()),
+  ]);
 }
 
-function result(win) {
-  const title = { civilian: '平民獲勝', undercover: '臥底陣營獲勝', blank: '白板獲勝' }[win];
-  show(
-    h('h1', {}, title),
-    h('div', { className: 'panel' }, state.players.map(p => h('div', {}, `${p.no} 號：${ROLE[p.role]}`))),
-    h('h2', {}, '平民角色'), characterView(state.cards.civilian),
-    h('h2', {}, '臥底角色'), characterView(state.cards.undercover),
-    button('再來一局', start, 'primary'),
-    button('回設定', () => setup()),
-  );
+// ── 房主 ──
+function startHost(code, name, saved) {
+  const room = saved || createRoom(code);
+  if (saved) room.players.forEach(p => { if (p.id !== pid) p.online = false; });
+  else join(room, pid, name);
+  let busy = false, error = '', net;
+  const persist = () => store.set(sessionStorage, 'host', { room, name });
+  const update = () => {
+    persist();
+    for (const p of room.players) if (p.id !== pid) net.send(p.id, { type: 'view', view: viewFor(room, p.id) });
+    render(viewFor(room, pid), ctx);
+  };
+  const ctx = {
+    host: true,
+    send: action => { act(room, pid, action, true); update(); },
+    get busy() { return busy; },
+    get error() { return error; },
+    deal: async () => {
+      const { undercover, blank } = settings;
+      if (room.players.length < 3) { error = '至少要 3 人'; return update(); }
+      if (undercover + blank >= room.players.length / 2) { error = '臥底加白板必須少於一半人數'; return update(); }
+      busy = true; error = ''; update();
+      try {
+        const pair = await drawPairWithRetry(settings);
+        deal(room, { undercover, blank }, pair);
+      } catch (e) { error = e.message; }
+      busy = false; update();
+    },
+    quit: () => {
+      if (!confirm('解散房間？')) return;
+      net.destroy(); sessionStorage.removeItem('host'); home();
+    },
+  };
+  screen('connecting', h('p', {}, '建立房間中…'));
+  net = hostPeer(code, {
+    onReady: update,
+    onError: type => {
+      if (type === 'peer-unavailable') return;
+      // 重新整理後舊連線可能還沒釋放
+      if (type === 'unavailable-id' && saved) { net.destroy(); return setTimeout(() => startHost(code, name, room), 3000); }
+      error = `連線問題（${type}）`; render(viewFor(room, pid), ctx);
+    },
+    onMessage: (id, msg) => {
+      if (msg.type === 'ping') return net.send(id, { type: 'pong' });
+      if (id === pid) return;
+      if (msg.type === 'join') {
+        if (!join(room, id, msg.name)) return net.send(id, { type: 'full' });
+      } else if (msg.type === 'action') act(room, id, msg.action);
+      update();
+    },
+    onClose: id => { leave(room, id); update(); },
+  });
+  keepAwake();
 }
 
-setup();
+// ── 玩家 ──
+function startGuest(code, name) {
+  let view = null, status = '連線中…', net;
+  const stop = () => { net.destroy(); sessionStorage.removeItem('guest'); };
+  const draw = () => view ? render(view, ctx) : screen('connecting', h('p', {}, status), button('取消', () => { stop(); home(); }));
+  const ctx = {
+    host: false,
+    send: action => net.send({ type: 'action', action }),
+    get error() { return status; },
+    quit: () => { if (confirm('離開房間？')) { stop(); home(); } },
+  };
+  store.set(sessionStorage, 'guest', { code, name });
+  draw();
+  net = joinPeer(code, pid, name, {
+    onStatus: s => { status = s; draw(); },
+    onMessage: m => {
+      if (m.type === 'full') { stop(); return home('房間已滿，或遊戲已經開始'); }
+      if (m.type === 'view') { view = m.view; draw(); }
+    },
+  });
+  keepAwake();
+}
+
+async function keepAwake() {
+  try { await navigator.wakeLock?.request('screen'); } catch { /* 不支援就算了 */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
+
+// ── 房內畫面（房主與玩家共用）──
+let showCard = false;
+function render(v, ctx) {
+  const { me } = v;
+  const names = Object.fromEntries(v.players.map(p => [p.id, p.name]));
+  const redraw = () => render(v, ctx);
+  const alert = ctx.error ? h('p', { className: 'alert' }, ctx.error) : null;
+  const playerList = (extra = () => '') => h('ul', { className: 'players' }, v.players.map(p =>
+    h('li', { className: p.alive ? '' : 'dead' },
+      h('span', {}, p.name + (p.id === me.id ? '（你）' : '')),
+      h('small', {}, [p.online ? '' : '斷線', p.role ? ROLE[p.role] : '', extra(p)].filter(Boolean).join('・')))));
+  const myCard = () => me.blank
+    ? h('div', { className: 'panel center' }, h('h2', {}, '你是白板'), h('p', {}, '你沒有角色，聽別人的描述矇混過去。'))
+    : characterView(me.card);
+  const header = (title, sub) => h('header', {}, h('h2', {}, title), sub ? h('p', { className: 'muted' }, sub) : null);
+  const quit = button(ctx.host ? '解散房間' : '離開', ctx.quit, 'link');
+
+  if (v.phase === 'lobby') {
+    showCard = false;
+    const url = `${location.origin}${location.pathname}?room=${v.code}`;
+    let qr = null;
+    if (ctx.host) {
+      const q = window.qrcode(0, 'M'); q.addData(url); q.make();
+      qr = h('img', { className: 'qr', src: q.createDataURL(6, 12), alt: '加入房間的 QR code' });
+    }
+    return screen('lobby', [
+      alert,
+      h('div', { className: 'panel center' },
+        h('div', { className: 'muted' }, '房間碼'), h('div', { className: 'code' }, v.code), qr,
+        button('複製邀請連結', e => navigator.clipboard?.writeText(url).then(() => { e.target.textContent = '已複製'; }))),
+      header(`玩家 ${v.players.length} 人`, ctx.host ? '至少 3 人。這支手機要保持開著。' : '等房主開始'),
+      playerList(),
+      ctx.host ? settingsPanel() : null,
+      quit,
+    ], ctx.host ? Object.assign(button(ctx.busy ? '抽角色中…' : '發牌', ctx.deal, 'primary'), { disabled: !!ctx.busy }) : []);
+  }
+
+  if (v.phase === 'reveal') {
+    if (me.seen) {
+      return screen('waiting', [alert, header('等大家看牌'), playerList(p => p.seen ? '看好了' : '看牌中'), quit],
+        ctx.host ? button('不等了，直接開始', () => ctx.send({ type: 'begin' })) : []);
+    }
+    if (!showCard) {
+      return screen('cover', [alert, h('div', { className: 'cardback' }, h('span', {}, '？'))],
+        button('翻開我的卡（別讓人看到）', () => { showCard = true; redraw(); }, 'primary'));
+    }
+    return screen('mycard', [alert, myCard()],
+      button('記住了', () => { showCard = false; ctx.send({ type: 'seen' }); }, 'primary'));
+  }
+
+  if (v.phase !== 'end' && showCard) {
+    return screen('peek', [alert, myCard()], button('蓋牌', () => { showCard = false; redraw(); }, 'primary'));
+  }
+  const peek = button('看我的卡', () => { showCard = true; redraw(); });
+  const log = v.log ? h('p', { className: 'log' }, v.log) : null;
+
+  if (v.phase === 'talk') {
+    return screen(`talk${v.round}`, [
+      alert, log,
+      header(`第 ${v.round} 輪：描述`, '照順序各說一句，不能講出角色名或作品名'),
+      h('ol', { className: 'order' }, v.order.map(id => h('li', {}, names[id] + (id === me.id ? '（你）' : '')))),
+      quit,
+    ], [peek, ctx.host ? button('大家講完了，開始投票', () => ctx.send({ type: 'openVote' }), 'primary') : null]);
+  }
+
+  if (v.phase === 'vote') {
+    const targets = v.players.filter(p => p.alive && p.id !== me.id);
+    return screen(`vote${v.round}`, [
+      alert,
+      header('投票', me.alive ? (me.vote ? '已投票，可以改投' : '你覺得誰是臥底？') : '你已出局，看大家投票'),
+      me.alive ? h('div', { className: 'vote' }, targets.map(p => button(
+        p.name + (p.online ? '' : '（斷線）'),
+        () => ctx.send({ type: 'vote', target: p.id }),
+        me.vote === p.id ? 'on' : ''))) : null,
+      h('p', { className: 'muted' }, `已投 ${v.players.filter(p => p.voted).length} / ${v.players.filter(p => p.alive).length}`),
+      quit,
+    ], [peek, ctx.host ? button('結束投票', () => ctx.send({ type: 'closeVote' })) : null]);
+  }
+
+  if (v.phase === 'guess') {
+    const input = h('input', { placeholder: '平民的角色名（姓或名即可）' });
+    return screen('guess', [
+      alert, log,
+      me.guessing
+        ? h('div', { className: 'panel' }, h('h2', {}, '白板的最後機會'), input)
+        : header('白板正在猜角色名…'),
+      quit,
+    ], me.guessing ? button('就猜這個', () => ctx.send({ type: 'guess', text: input.value }), 'primary')
+      : ctx.host ? button('跳過猜測', () => ctx.send({ type: 'skipGuess' })) : []);
+  }
+
+  showCard = false;
+  const title = { civilian: '平民獲勝', undercover: '臥底陣營獲勝', blank: '白板獲勝' }[v.winner];
+  return screen('end', [
+    alert, h('header', { className: 'hero' }, h('h1', {}, title)), log, playerList(),
+    header('平民角色'), characterView(v.reveal.civilian),
+    header('臥底角色'), characterView(v.reveal.undercover),
+    quit,
+  ], ctx.host ? button('回大廳，再來一局', () => ctx.send({ type: 'lobby' }), 'primary') : []);
+}
+
+const host = store.get(sessionStorage, 'host');
+const guest = store.get(sessionStorage, 'guest');
+if (host?.room) startHost(host.room.code, host.name, host.room);
+else if (guest?.code) startGuest(guest.code, guest.name);
+else home();
