@@ -79,7 +79,7 @@ export async function searchWorks(query) {
   }).then(r => r.results);
   let results = await find(q);
   // VNDB 多半只收簡體中文名，繁體查不到時轉簡體再查
-  const simple = globalThis.OpenCC?.Converter({ from: 'tw', to: 'cn' })(q);
+  const simple = globalThis.toSimplified?.(q);
   if (!results.length && simple && simple !== q) results = await find(simple);
   return results.map(v => {
     const title = lang => v.titles?.find(t => t.lang === lang)?.title;

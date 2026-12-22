@@ -40,7 +40,7 @@ export async function addChinese(card) {
     const match = findMatch(card, (await res.json()).data || []);
     if (!match) return card;
     const found = extract(match);
-    const toTw = globalThis.OpenCC?.Converter({ from: 'cn', to: 'tw' }) ?? (s => s);
+    const toTw = globalThis.toTraditional ?? (s => s);
     return { ...card, nameZh: found.nameZh && toTw(found.nameZh), descriptionZh: found.descriptionZh && toTw(found.descriptionZh) };
   } catch {
     return card;
