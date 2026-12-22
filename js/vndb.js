@@ -55,8 +55,8 @@ export function toCard(c, vnIds, picked = false) {
 
 export function similarity(a, b) {
   const weight = { Hair: 3, Eyes: 1, Personality: 3, Role: 2, Clothes: 1 };
-  const names = new Set(a.traits.map(t => t.name));
-  return b.traits.reduce((n, t) => n + (names.has(t.name) ? weight[t.group] ?? 0.5 : 0), 0);
+  const names = new Set(a.traits.map(t => `${t.group}:${t.name}`));
+  return b.traits.reduce((n, t) => n + (names.has(`${t.group}:${t.name}`) ? weight[t.group] ?? 0.5 : 0), 0);
 }
 
 // same：同作品兩角色；similar：不同作品、同性別、特徵最接近（取前五名隨機）

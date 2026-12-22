@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dealRoles, winner } from '../js/game.js';
-import { cleanDescription, toCard, choosePair } from '../js/vndb.js';
+import { cleanDescription, toCard, choosePair, similarity } from '../js/vndb.js';
 
 test('發身分的人數正確', () => {
   const roles = dealRoles(7, 2, 1).map(p => p.role);
@@ -39,4 +39,10 @@ test('相似模式抽不同作品、同性別', () => {
   assert.notEqual(a.vnId, b.vnId);
   assert.equal(a.sex, b.sex);
   assert.equal(choosePair([c(1, 'v1')], 'same'), null);
+});
+
+test('藍色頭髮和藍色眼睛不算相同特徵', () => {
+  const card = group => ({ traits: [{ name: 'Blue', group }] });
+  assert.equal(similarity(card('Hair'), card('Eyes')), 0);
+  assert.equal(similarity(card('Hair'), card('Hair')), 3);
 });
