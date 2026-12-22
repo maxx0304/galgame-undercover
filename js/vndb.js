@@ -95,16 +95,19 @@ const anyOf = (field, list) => (list.length === 1 ? list[0] : ['or', ...list]);
 const byId = ids => anyOf('id', ids.map(id => ['id', '=', id]));
 const MAIN = ['or', ['role', '=', 'main'], ['role', '=', 'primary']];
 
-export const popularWorks = () => cached('works', () =>
-  post('vn', { fields: WORK_FIELDS, sort: 'votecount', reverse: true, results: 24 }).then(r => r.results.map(workItem)));
+const popularPage = (page, results) => post('vn', { fields: WORK_FIELDS, sort: 'votecount', reverse: true, results, page });
 
-export const popularCharacters = () => cached('chars', async () => {
-  const works = await popularWorks();
-  const ids = works.slice(0, 8).map(w => w.id);
+export const popularWorks = (page = 1) => cached(`works:${page}`, () =>
+  popularPage(page, 24).then(r => ({ items: r.results.map(workItem), more: r.more })));
+
+// 一頁 = 熱門排行的 6 部作品的主要角色
+export const popularCharacters = (page = 1) => cached(`chars:${page}`, async () => {
+  const { results: works, more } = await popularPage(page, 6);
+  const ids = works.map(w => w.id);
   const { results } = await post('character', {
-    filters: ['and', ['vn', '=', byId(ids)], MAIN], fields: CHAR_FIELDS, results: 60,
+    filters: ['and', ['vn', '=', byId(ids)], MAIN], fields: CHAR_FIELDS, results: 100,
   });
-  return results.map(c => toCard(c, ids)).filter(Boolean).slice(0, 24).map(charItem);
+  return { items: results.map(c => toCard(c, ids)).filter(Boolean).map(charItem), more };
 });
 
 // 先用原字串查；查不到再試簡體（VNDB 多半只收簡體中文名）

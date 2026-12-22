@@ -249,7 +249,7 @@ export function poolPreview(pool) {
   const row = h('div', { className: 'covers' });
   const fill = items => row.replaceChildren(...items.map(x => h('figure', {}, thumb(x), h('figcaption', {}, x.title))));
   if (pool.length) fill(pool);
-  else popularWorks().then(w => fill(w.slice(0, 8)), () => row.replaceChildren(h('p', { className: 'muted' }, '封面載入失敗')));
+  else popularWorks().then(w => fill(w.items.slice(0, 8)), () => row.replaceChildren(h('p', { className: 'muted' }, '封面載入失敗')));
   return h('div', {}, h('p', { className: 'muted' }, pool.length ? `自選 ${pool.length} 項` : '目前從熱門作品抽角色'), row);
 }
 
