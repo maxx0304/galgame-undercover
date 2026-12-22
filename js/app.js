@@ -2,7 +2,7 @@ import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { createRoom, join, leave, deal, act, viewFor, ROLE } from './room.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { h, button, screen, characterView, currentScreen, settings, rules, segmented, section, topbar, thumb } from './ui.js';
+import { h, button, screen, cardView, NOUN, currentScreen, settings, rules, segmented, section, topbar, thumb } from './ui.js';
 import { openPicker, closePicker, refreshPicker } from './picker.js';
 import { popularWorks } from './vndb.js';
 import { openHelp } from './help.js';
@@ -135,6 +135,7 @@ function render(v, ctx) {
   view = v;
   if (v.phase === 'lobby') refreshPicker(); else closePicker();
   const names = Object.fromEntries(v.players.map(p => [p.id, p.name]));
+  const noun = NOUN[v.kind];
   const redraw = () => render(v, ctx);
   const alert = ctx.error ? h('p', { className: 'alert' }, ctx.error) : null;
   const playerList = (extra = () => '') => h('ul', { className: 'players' }, v.players.map(p =>
@@ -142,8 +143,8 @@ function render(v, ctx) {
       h('span', {}, p.name + (p.id === me.id ? '（你）' : '')),
       h('small', {}, [p.online ? '' : '斷線', p.role ? ROLE[p.role] : '', extra(p)].filter(Boolean).join('・')))));
   const myCard = () => me.blank
-    ? h('div', { className: 'panel center' }, h('h2', {}, '你是白板'), h('p', {}, '你沒有角色，聽別人的描述矇混過去。'))
-    : characterView(me.card);
+    ? h('div', { className: 'panel center' }, h('h2', {}, '你是白板'), h('p', {}, `你沒有${noun}，聽別人的描述矇混過去。`))
+    : cardView(me.card);
   const header = (title, sub) => h('header', {}, h('h2', {}, title), sub ? h('p', { className: 'muted' }, sub) : null);
   const quit = button(ctx.host ? '解散房間' : '離開房間', ctx.quit, 'text quiet');
 
@@ -176,7 +177,7 @@ function render(v, ctx) {
       ctx.host ? rules() : null,
       quit,
     ], ctx.host
-      ? Object.assign(button(ctx.busy ? '抽角色中…' : v.players.length < 3 ? '至少要 3 人才能開始' : '開始發牌', ctx.deal, 'primary'),
+      ? Object.assign(button(ctx.busy ? '抽卡中…' : v.players.length < 3 ? '至少要 3 人才能開始' : '開始發牌', ctx.deal, 'primary'),
         { disabled: !!ctx.busy || v.players.length < 3 })
       : h('p', { className: 'muted center' }, '等房主開始'));
   }
@@ -203,7 +204,7 @@ function render(v, ctx) {
   if (v.phase === 'talk') {
     return screen(`talk${v.round}`, [
       alert, log,
-      header(`第 ${v.round} 輪：描述`, '照順序各說一句，不能講出角色名或作品名'),
+      header(`第 ${v.round} 輪：描述`, v.kind === 'work' ? '照順序各說一句，不能講出作品名或角色名' : '照順序各說一句，不能講出角色名或作品名'),
       h('ol', { className: 'order' }, v.order.map(id => h('li', {}, names[id] + (id === me.id ? '（你）' : '')))),
       quit,
     ], [peek, ctx.host ? button('大家講完了，開始投票', () => ctx.send({ type: 'openVote' }), 'primary') : null]);
@@ -224,12 +225,12 @@ function render(v, ctx) {
   }
 
   if (v.phase === 'guess') {
-    const input = h('input', { placeholder: '平民的角色名（姓或名即可）', value: guessText, oninput: () => { guessText = input.value; } });
+    const input = h('input', { placeholder: v.kind === 'work' ? '平民的作品名' : '平民的角色名（姓或名即可）', value: guessText, oninput: () => { guessText = input.value; } });
     return screen('guess', [
       alert, log,
       me.guessing
         ? h('div', { className: 'panel' }, h('h2', {}, '白板的最後機會'), input)
-        : header('白板正在猜角色名…'),
+        : header(`白板正在猜${noun}名…`),
       quit,
     ], me.guessing ? button('就猜這個', () => ctx.send({ type: 'guess', text: input.value }), 'primary')
       : ctx.host ? button('跳過猜測', () => ctx.send({ type: 'skipGuess' })) : []);
@@ -239,8 +240,8 @@ function render(v, ctx) {
   const title = { civilian: '平民獲勝', undercover: '臥底陣營獲勝', blank: '白板獲勝' }[v.winner];
   return screen('end', [
     alert, h('header', { className: 'hero' }, h('h1', {}, title)), log, playerList(),
-    header('平民角色'), characterView(v.reveal.civilian),
-    header('臥底角色'), characterView(v.reveal.undercover),
+    header(`平民${noun}`), cardView(v.reveal.civilian),
+    header(`臥底${noun}`), cardView(v.reveal.undercover),
     quit,
   ], ctx.host ? button('回大廳，再來一局', () => ctx.send({ type: 'lobby' }), 'primary') : []);
 }

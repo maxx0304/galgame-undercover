@@ -125,3 +125,6 @@ a { color:var(--accent); }
 .help section { margin:18px 0 0; }
 .help p, .help ul, .help ol { margin:6px 0; }
 .help ul, .help ol { padding-left:1.4em; }
+.tags { margin-top:8px; }
+.vncard .cast img { width:64px; height:80px; object-fit:contain; padding:0; border-radius:6px; }
+.cast figure { flex-basis:64px; }

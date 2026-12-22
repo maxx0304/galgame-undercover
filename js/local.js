@@ -2,7 +2,7 @@
 import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { ROLE } from './room.js';
-import { h, button, screen, characterView, settings, stepper, segmented, section, topbar, rules } from './ui.js';
+import { h, button, screen, cardView, NOUN, settings, stepper, segmented, section, topbar, rules } from './ui.js';
 import { openPicker } from './picker.js';
 import { home, poolPreview } from './app.js';
 
@@ -25,13 +25,13 @@ export function startLocal(error) {
       button(settings.pool.length ? '新增或調整題庫' : '自己挑作品和角色', addPool),
       settings.pool.length ? null : segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']])),
     rules(),
-  ], button('抽角色開始', start, 'primary'));
+  ], button('抽卡開始', start, 'primary'));
 }
 
 async function start() {
   let players;
   try { players = dealRoles(settings.players, settings.undercover, settings.blank); } catch (e) { return startLocal(e.message); }
-  screen('loading', h('p', {}, '正在從 VNDB 抽角色…'));
+  screen('loading', h('p', {}, '正在從 VNDB 抽卡…'));
   try {
     const [civilian, undercover] = await drawPairWithRetry(settings);
     state = { players, cards: { civilian, undercover }, round: 1 };
@@ -49,8 +49,8 @@ function card(i) {
   const { role } = state.players[i];
   screen(`card${i}`,
     role === 'blank'
-      ? h('div', { className: 'panel center' }, h('h2', {}, '你是白板'), h('p', {}, '你沒有角色，聽別人的描述矇混過去。'))
-      : characterView(state.cards[role]),
+      ? h('div', { className: 'panel center' }, h('h2', {}, '你是白板'), h('p', {}, `你沒有${NOUN[settings.mode]}，聽別人的描述矇混過去。`))
+      : cardView(state.cards[role]),
     button('記住了，蓋牌', () => handOver(i + 1), 'primary'));
 }
 
@@ -75,7 +75,7 @@ function eliminate(p) {
   screen('out', [
     h('div', { className: 'panel center' },
       h('h2', {}, `${p.no} 號是${ROLE[p.role]}`),
-      p.role === 'blank' ? h('p', {}, '白板可以猜一次平民的角色名，大家判定。') : null),
+      p.role === 'blank' ? h('p', {}, `白板可以猜一次平民的${NOUN[settings.mode]}名，大家判定。`) : null),
   ], [p.role === 'blank' ? button('猜中了，白板獲勝', () => result('blank')) : null, button('繼續', next, 'primary')]);
 }
 
@@ -84,7 +84,7 @@ function result(win) {
   screen('localend', [
     h('header', { className: 'hero' }, h('h1', {}, title)),
     h('ul', { className: 'players' }, state.players.map(p => h('li', {}, h('span', {}, `${p.no} 號`), h('small', {}, ROLE[p.role])))),
-    h('header', {}, h('h2', {}, '平民角色')), characterView(state.cards.civilian),
-    h('header', {}, h('h2', {}, '臥底角色')), characterView(state.cards.undercover),
+    h('header', {}, h('h2', {}, `平民${NOUN[settings.mode]}`)), cardView(state.cards.civilian),
+    h('header', {}, h('h2', {}, `臥底${NOUN[settings.mode]}`)), cardView(state.cards.undercover),
   ], [button('回設定', () => startLocal()), button('再來一局', start, 'primary')]);
 }

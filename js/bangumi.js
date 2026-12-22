@@ -61,3 +61,33 @@ export async function searchNames(keyword) {
     return [];
   }
 }
+
+// 完全同名優先；其次是「主標題＋副標題」且有中文名的條目
+export function matchSubject(name, list) {
+  const want = normalize(name);
+  const exact = list.find(x => normalize(x.name) === want);
+  if (exact) return exact;
+  return list.find(x => x.name_cn && normalize(x.name).startsWith(want) && /^[-－~～〜(（:：]/.test(normalize(x.name).slice(want.length)));
+}
+
+// 作品：用日文原名查 Bangumi 的中文名與簡介（type 4 = 遊戲）
+export async function addChineseWork(card) {
+  try {
+    const res = await fetch('https://api.bgm.tv/v0/search/subjects?limit=8', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keyword: card.name, filter: { type: [4] } }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return card;
+    const list = (await res.json()).data || [];
+    const match = matchSubject(card.name, list);
+    if (!match) return card;
+    const found = extract({ summary: match.summary });
+    const toTw = globalThis.toTraditional ?? (s => s);
+    return { ...card, nameZh: match.name_cn ? toTw(match.name_cn) : card.nameZh,
+      descriptionZh: found.descriptionZh && toTw(found.descriptionZh) };
+  } catch {
+    return card;
+  }
+}

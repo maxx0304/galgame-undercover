@@ -1,4 +1,4 @@
-import { zhTrait, GROUP_ZH } from './zh.js';
+import { zhTrait, GROUP_ZH, TAG_ZH } from './zh.js';
 
 const app = document.getElementById('app');
 
@@ -24,6 +24,24 @@ export function screen(key, body, actions = []) {
   window.scrollTo(0, same ? y : 0);
 }
 
+export const NOUN = { char: '角色', work: '作品' };
+export const cardView = c => (c.kind === 'work' ? workView(c) : characterView(c));
+
+function workView(c) {
+  const tags = c.tags.map(t => TAG_ZH[t.name]).filter(Boolean).slice(0, 10);
+  return h('article', { className: 'vncard' },
+    c.image ? h('img', { src: c.image, alt: c.nameZh, referrerPolicy: 'no-referrer' }) : null,
+    h('div', { className: 'nameplate' }, c.nameZh),
+    h('div', { className: 'dialogue' },
+      h('div', { className: 'muted' }, [c.name !== c.nameZh ? c.name : null, c.developer, c.year].filter(Boolean).join('／')),
+      h('div', { className: 'tags trait' }, h('div', {}, tags.map(t => h('span', {}, t)))),
+      c.cast.length ? h('div', { className: 'covers cast' }, c.cast.map(x => h('figure', {},
+        h('img', { src: x.image, alt: '', referrerPolicy: 'no-referrer' }), h('figcaption', {}, x.name)))) : null,
+      h('details', {}, h('summary', {}, c.descriptionZh ? '作品簡介（Bangumi）' : '作品簡介（英文原文）'), h('p', {}, c.descriptionZh || c.description)),
+    ),
+  );
+}
+
 export function characterView(c) {
   const groups = Object.entries(GROUP_ZH).map(([group, label]) => {
     const names = c.traits.filter(t => t.group === group).map(t => zhTrait(group, t.name)).filter(Boolean).slice(0, group === 'Clothes' ? 3 : 5);
@@ -41,7 +59,7 @@ export function characterView(c) {
   );
 }
 
-export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'similar', pool: [] };
+export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'char', pool: [] };
 
 export const topbar = (title, back, right) => h('nav', { className: 'topbar' },
   back ? button('返回', back, 'text') : h('span'),
@@ -71,7 +89,7 @@ export const rules = () => section('規則',
   h('div', { className: 'card' },
     stepper('臥底人數', 'undercover', 1, 3),
     stepper('白板人數', 'blank', 0, 2),
-    segmented('出題方式', 'mode', [['similar', '相似角色'], ['same', '同一作品']])));
+    segmented('玩法', 'mode', [['char', '角色模式（猜角色）'], ['work', '作品模式（猜作品）']])));
 
 export const thumb = item => (item.image
   ? h('img', { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })

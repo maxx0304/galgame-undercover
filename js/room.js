@@ -42,12 +42,13 @@ function startRound(room, rand = Math.random) {
   room.order = ordered.map(p => p.id);
 }
 
-const normalize = s => String(s ?? '').toLowerCase().replace(/[\s・･·.\-]/g, '');
+const normalize = s => String(s ?? '').toLowerCase().replace(/[\s・･·.\-＊*!！?？~～:：、。'"’]/g, '');
 export function guessMatches(card, guess) {
   const g = normalize(guess);
   if (!g) return false;
   const names = [card.name, card.romaji, card.nameZh].filter(Boolean);
   // 全名，或以空白分開的姓／名其中之一
+  if (card.kind === 'work') return names.some(n => normalize(n) === g);
   return names.some(n => normalize(n) === g || n.split(/\s+/).some(part => part.length > 1 && normalize(part) === g));
 }
 
@@ -133,6 +134,7 @@ export function viewFor(room, id) {
   return {
     code: room.code, phase: room.phase, round: room.round, log: room.log, winner: room.winner,
     order: room.order,
+    kind: room.cards?.civilian.kind === 'work' ? 'work' : 'char',
     pool: room.pool.map(({ by, ...x }) => ({ ...x, mine: by === id })),
     players: room.players.map(p => ({
       id: p.id, name: p.name, online: p.online, alive: p.alive, seen: p.seen,
