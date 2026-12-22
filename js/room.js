@@ -2,7 +2,7 @@
 import { dealRoles, winner, shuffle } from './game.js';
 
 export const createRoom = code => ({
-  code, phase: 'lobby', players: [], cards: null, round: 0, order: [], votes: {}, log: '', winner: null,
+  code, phase: 'lobby', players: [], cards: null, pool: [], round: 0, order: [], votes: {}, log: '', winner: null,
 });
 
 const find = (room, id) => room.players.find(p => p.id === id);
@@ -78,11 +78,28 @@ function tally(room) {
 
 export const ROLE = { civilian: '平民', undercover: '臥底', blank: '白板' };
 
+export const POOL_MAX = 30;
+// 題庫內容來自其他玩家的手機，只收格式正確的欄位
+export function poolItem(x) {
+  const prefix = { vn: 'v', char: 'c' }[x?.type];
+  if (!prefix || !new RegExp(`^${prefix}\\d+$`).test(x.id)) return null;
+  const text = s => String(s ?? '').slice(0, 80);
+  const image = typeof x.image === 'string' && x.image.startsWith('https://t.vndb.org/') ? x.image : null;
+  return { key: x.id, type: x.type, id: x.id, title: text(x.title), sub: text(x.sub), image };
+}
+
 // fromHost：只有房主能推進階段
 export function act(room, id, action, fromHost = false) {
   const me = find(room, id);
   if (!me) return;
-  if (action.type === 'seen' && room.phase === 'reveal') {
+  if (action.type === 'poolAdd' && room.phase === 'lobby') {
+    const item = poolItem(action.item);
+    if (item && room.pool.length < POOL_MAX && !room.pool.some(x => x.key === item.key)) {
+      room.pool.push({ ...item, by: id, byName: me.name });
+    }
+  } else if (action.type === 'poolRemove' && room.phase === 'lobby') {
+    room.pool = room.pool.filter(x => x.key !== action.key || !(fromHost || x.by === id));
+  } else if (action.type === 'seen' && room.phase === 'reveal') {
     me.seen = true;
     if (room.players.every(p => p.seen || !p.online)) startRound(room);
   } else if (action.type === 'begin' && room.phase === 'reveal' && fromHost) {
@@ -116,6 +133,7 @@ export function viewFor(room, id) {
   return {
     code: room.code, phase: room.phase, round: room.round, log: room.log, winner: room.winner,
     order: room.order,
+    pool: room.pool.map(({ by, ...x }) => ({ ...x, mine: by === id })),
     players: room.players.map(p => ({
       id: p.id, name: p.name, online: p.online, alive: p.alive, seen: p.seen,
       voted: p.id in room.votes,

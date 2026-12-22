@@ -46,3 +46,18 @@ export async function addChinese(card) {
     return card;
   }
 }
+
+// 用中文譯名反查日文原名
+export async function searchNames(keyword) {
+  try {
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keyword }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? ((await res.json()).data || []).map(c => c.name) : [];
+  } catch {
+    return [];
+  }
+}

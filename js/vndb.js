@@ -1,6 +1,6 @@
 // VNDB Kana API：https://api.vndb.org/kana
 import { shuffle } from './game.js';
-import { addChinese } from './bangumi.js';
+import { addChinese, searchNames } from './bangumi.js';
 
 const API = 'https://api.vndb.org/kana';
 const CHAR_FIELDS = 'name,original,description,sex,image.url,image.sexual,image.violence,' +
@@ -28,15 +28,17 @@ export function cleanDescription(text) {
 }
 
 // 只留圖片安全、且在指定作品中是主要角色（非劇透登場）的角色
-export function toCard(c, vnIds) {
+export function toCard(c, vnIds, picked = false) {
   const img = c.image;
   if (!img || !(img.sexual < 0.5) || !(img.violence < 0.5)) return null;
-  const vn = (c.vns || []).find(v =>
-    vnIds.includes(v.id) && v.spoiler === 0 && (v.role === 'main' || v.role === 'primary'));
+  const isMain = v => v.role === 'main' || v.role === 'primary';
+  const open = (c.vns || []).filter(v => v.spoiler === 0);
+  // 指定的角色不限定位；從作品抽的只取主要角色
+  const vn = picked ? (open.find(isMain) ?? open[0]) : open.find(v => vnIds.includes(v.id) && isMain(v));
   if (!vn) return null;
   const title = lang => vn.titles?.find(t => t.lang === lang)?.title;
   const description = cleanDescription(c.description);
-  if (description.length < 80) return null; // 介紹太短的角色不好描述
+  if (!picked && description.length < 80) return null; // 介紹太短的角色不好描述
   return {
     id: c.id,
     name: c.original || c.name,
@@ -70,41 +72,103 @@ export function choosePair(cards, mode, rand = Math.random) {
   return null;
 }
 
-export async function searchWorks(query) {
-  const q = query.trim();
-  if (!q) return [];
-  const find = text => post('vn', {
-    filters: ['search', '=', text], fields: 'title,released,titles.lang,titles.title',
-    sort: 'searchrank', results: 12,
-  }).then(r => r.results);
-  let results = await find(q);
-  // VNDB 多半只收簡體中文名，繁體查不到時轉簡體再查
-  const simple = globalThis.toSimplified?.(q);
-  if (!results.length && simple && simple !== q) results = await find(simple);
-  return results.map(v => {
-    const title = lang => v.titles?.find(t => t.lang === lang)?.title;
-    return { id: v.id, title: title('zh-Hant') || title('zh-Hans') || title('ja') || v.title, year: v.released?.slice(0, 4) };
+const WORK_FIELDS = 'title,released,titles.lang,titles.title,image.thumbnail,image.sexual,image.violence';
+const safe = img => img && img.sexual < 0.5 && img.violence < 0.5;
+const zhTitle = v => {
+  const title = lang => v.titles?.find(t => t.lang === lang)?.title;
+  return title('zh-Hant') || title('zh-Hans') || title('ja') || v.title;
+};
+export const workItem = v => ({
+  key: v.id, type: 'vn', id: v.id, title: zhTitle(v), sub: v.released?.slice(0, 4) || '',
+  image: safe(v.image) ? v.image.thumbnail : null,
+});
+export const charItem = card => ({
+  key: card.id, type: 'char', id: card.id, title: card.name, sub: card.work, image: card.image,
+});
+
+const cache = new Map();
+const cached = (key, load) => {
+  if (!cache.has(key)) cache.set(key, load().catch(e => { cache.delete(key); throw e; }));
+  return cache.get(key);
+};
+const anyOf = (field, list) => (list.length === 1 ? list[0] : ['or', ...list]);
+const byId = ids => anyOf('id', ids.map(id => ['id', '=', id]));
+const MAIN = ['or', ['role', '=', 'main'], ['role', '=', 'primary']];
+
+export const popularWorks = () => cached('works', () =>
+  post('vn', { fields: WORK_FIELDS, sort: 'votecount', reverse: true, results: 24 }).then(r => r.results.map(workItem)));
+
+export const popularCharacters = () => cached('chars', async () => {
+  const works = await popularWorks();
+  const ids = works.slice(0, 8).map(w => w.id);
+  const { results } = await post('character', {
+    filters: ['and', ['vn', '=', byId(ids)], MAIN], fields: CHAR_FIELDS, results: 60,
   });
+  return results.map(c => toCard(c, ids)).filter(Boolean).slice(0, 24).map(charItem);
+});
+
+// 先用原字串查；查不到再試簡體（VNDB 多半只收簡體中文名）
+const variants = q => [...new Set([q, globalThis.toSimplified?.(q) ?? q])];
+
+export const searchWorks = query => cached(`w:${query}`, async () => {
+  for (const text of variants(query)) {
+    const { results } = await post('vn', {
+      filters: ['search', '=', text], fields: WORK_FIELDS, sort: 'searchrank', results: 24,
+    });
+    if (results.length) return results.map(workItem);
+  }
+  return [];
+});
+
+async function findCharacters(text) {
+  const { results } = await post('character', {
+    filters: ['search', '=', text], fields: CHAR_FIELDS, sort: 'searchrank', results: 24,
+  });
+  return results.map(c => toCard(c, [], true)).filter(Boolean).map(charItem);
 }
 
-export async function drawPair({ poolSize, mode, works = [] }) {
-  let ids;
-  if (works.length) {
-    ids = shuffle(works.map(w => w.id));
-    if (ids.length === 1) mode = 'same';
-  } else {
-    const page = 1 + Math.floor(Math.random() * Math.ceil(poolSize / 100));
-    const { results: vns } = await post('vn', { fields: 'id', sort: 'votecount', reverse: true, results: 100, page });
-    ids = shuffle(vns.map(v => v.id)).slice(0, 12);
+export const searchCharacters = query => cached(`c:${query}`, async () => {
+  for (const text of variants(query)) {
+    const found = await findCharacters(text);
+    if (found.length) return found;
   }
-  if (mode === 'same') ids = ids.slice(0, 1);
-  const { results } = await post('character', {
-    filters: ['and',
-      ['vn', '=', ids.length === 1 ? ['id', '=', ids[0]] : ['or', ...ids.map(id => ['id', '=', id])]],
-      ['or', ['role', '=', 'main'], ['role', '=', 'primary']]],
-    fields: CHAR_FIELDS,
-    results: 100,
-  });
+  // 中文譯名：先問 Bangumi 日文原名，再回 VNDB 查
+  const found = [];
+  for (const name of (await searchNames(query)).slice(0, 3)) found.push(...await findCharacters(name));
+  return [...new Map(found.map(x => [x.key, x])).values()];
+});
+
+const characters = async (filters) =>
+  (await post('character', { filters, fields: CHAR_FIELDS, results: 100 })).results;
+
+async function drawFromPool(pool, mode) {
+  const works = shuffle(pool.filter(x => x.type === 'vn').map(x => x.id)).slice(0, 10);
+  const chosen = pool.filter(x => x.type === 'char').map(x => x.id);
+  const cards = new Map();
+  if (works.length) {
+    for (const c of await characters(['and', ['vn', '=', byId(works)], MAIN])) {
+      const card = toCard(c, works);
+      if (card) cards.set(card.id, card);
+    }
+  }
+  if (chosen.length) {
+    for (const c of await characters(byId(chosen))) {
+      const card = toCard(c, [], true);
+      if (card) cards.set(card.id, card);
+    }
+  }
+  const list = [...cards.values()];
+  if (list.length < 2) throw new Error('題庫裡可用的角色不到 2 名，請再加作品或角色');
+  // 指定的題庫可能湊不出理想組合，逐步放寬
+  return choosePair(list, mode) ?? choosePair(list, mode === 'same' ? 'similar' : 'same') ?? shuffle(list).slice(0, 2);
+}
+
+export async function drawPair({ poolSize, mode, pool = [] }) {
+  if (pool.length) return drawFromPool(pool, mode);
+  const page = 1 + Math.floor(Math.random() * Math.ceil(poolSize / 100));
+  const { results: vns } = await post('vn', { fields: 'id', sort: 'votecount', reverse: true, results: 100, page });
+  const ids = shuffle(vns.map(v => v.id)).slice(0, mode === 'same' ? 1 : 12);
+  const results = await characters(['and', ['vn', '=', byId(ids)], MAIN]);
   return choosePair(results.map(c => toCard(c, ids)).filter(Boolean), mode);
 }
 

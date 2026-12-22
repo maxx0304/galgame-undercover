@@ -1,5 +1,4 @@
 import { zhTrait, GROUP_ZH } from './zh.js';
-import { searchWorks } from './vndb.js';
 
 const app = document.getElementById('app');
 
@@ -26,7 +25,7 @@ export function screen(key, body, actions = []) {
 
 export function characterView(c) {
   const groups = Object.entries(GROUP_ZH).map(([group, label]) => {
-    const names = c.traits.filter(t => t.group === group).map(t => zhTrait(group, t.name)).filter(Boolean).slice(0, 6);
+    const names = c.traits.filter(t => t.group === group).map(t => zhTrait(group, t.name)).filter(Boolean).slice(0, group === 'Clothes' ? 3 : 5);
     return names.length ? h('div', { className: 'trait' }, h('b', {}, label), h('div', {}, names.map(n => h('span', {}, n)))) : null;
   });
   return h('article', { className: 'vncard' },
@@ -41,13 +40,23 @@ export function characterView(c) {
   );
 }
 
-export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'similar', works: [] };
+export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'similar', pool: [] };
+
+export const topbar = (title, back, right) => h('nav', { className: 'topbar' },
+  back ? button('返回', back, 'text') : h('span'),
+  h('h2', {}, title),
+  right || h('span'));
+
+export const section = (title, ...kids) => h('section', { className: 'group' }, h('h3', {}, title), kids);
 
 export function stepper(label, key, min, max) {
   const value = h('output', {}, String(settings[key]));
   const step = d => { settings[key] = Math.min(max, Math.max(min, settings[key] + d)); value.textContent = settings[key]; };
-  return h('div', { className: 'row' }, h('span', {}, label),
-    h('div', { className: 'stepper' }, button('−', () => step(-1)), value, button('＋', () => step(1))));
+  const minus = button('−', () => step(-1));
+  const plus = button('+', () => step(1));
+  minus.ariaLabel = `減少${label}`;
+  plus.ariaLabel = `增加${label}`;
+  return h('div', { className: 'row' }, h('span', {}, label), h('div', { className: 'stepper' }, minus, value, plus));
 }
 export function segmented(label, key, options) {
   const buttons = options.map(([value, text]) => {
@@ -57,39 +66,12 @@ export function segmented(label, key, options) {
   });
   return h('div', { className: 'seg' }, h('span', {}, label), h('div', {}, buttons));
 }
-export const settingsPanel = onPickWorks => h('div', { className: 'panel' },
-  stepper('臥底', 'undercover', 1, 3),
-  stepper('白板', 'blank', 0, 2),
-  button(settings.works.length ? `題庫：自選 ${settings.works.length} 部作品` : '題庫：熱門作品（點我自選）', onPickWorks),
-  settings.works.length ? h('p', { className: 'muted' }, settings.works.map(w => w.title).join('、')) : null,
-  settings.works.length ? null : segmented('熱門範圍', 'poolSize', [[100, '熱門 100'], [200, '熱門 200'], [500, '熱門 500']]),
-  segmented('出題', 'mode', [['similar', '相似角色'], ['same', '同一作品']]),
-);
+export const rules = () => section('規則',
+  h('div', { className: 'card' },
+    stepper('臥底人數', 'undercover', 1, 3),
+    stepper('白板人數', 'blank', 0, 2),
+    segmented('出題方式', 'mode', [['similar', '相似角色'], ['same', '同一作品']])));
 
-
-const MAX_WORKS = 10;
-export function openPicker(done) {
-  const chosen = h('div', { className: 'chips' });
-  const results = h('div', {});
-  const input = h('input', { type: 'search', placeholder: '作品名（中／日／英）', enterKeyHint: 'search' });
-  const drawChosen = () => chosen.replaceChildren(...settings.works.map(w =>
-    button(`${w.title} ✕`, () => { settings.works = settings.works.filter(x => x.id !== w.id); drawChosen(); })));
-  const search = async e => {
-    e.preventDefault();
-    input.blur();
-    results.replaceChildren(h('p', {}, '搜尋中…'));
-    try {
-      const found = await searchWorks(input.value);
-      results.replaceChildren(...(found.length ? found.map(w => button(`${w.title}${w.year ? `（${w.year}）` : ''}`, () => {
-        if (settings.works.length < MAX_WORKS && !settings.works.some(x => x.id === w.id)) settings.works.push(w);
-        drawChosen();
-      })) : [h('p', {}, '找不到，換個名稱試試')]));
-    } catch (err) { results.replaceChildren(h('p', { className: 'alert' }, err.message)); }
-  };
-  drawChosen();
-  screen('picker', [
-    h('header', {}, h('h2', {}, '自選題庫'), h('p', { className: 'muted' }, `最多 ${MAX_WORKS} 部。只選 1 部時，兩個角色都從那部抽；不選則用熱門作品。`)),
-    h('form', { onsubmit: search }, input),
-    chosen, results,
-  ], [button('清空', () => { settings.works = []; drawChosen(); }), button('完成', done, 'primary')]);
-}
+export const thumb = item => (item.image
+  ? h('img', { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
+  : h('div', { className: 'noimg' }, String(item.title ?? '').slice(0, 6)));

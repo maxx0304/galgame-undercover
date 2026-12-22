@@ -2,19 +2,29 @@
 import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { ROLE } from './room.js';
-import { h, button, screen, characterView, settings, stepper, settingsPanel, openPicker } from './ui.js';
-import { home } from './app.js';
+import { h, button, screen, characterView, settings, stepper, segmented, section, topbar, rules } from './ui.js';
+import { openPicker } from './picker.js';
+import { home, poolPreview } from './app.js';
 
 let state;
 settings.players = 6;
 
 export function startLocal(error) {
+  const addPool = () => openPicker({
+    items: () => settings.pool,
+    add: item => settings.pool.push(item),
+    remove: key => { settings.pool = settings.pool.filter(x => x.key !== key); },
+    canRemove: () => true,
+    done: () => startLocal(),
+  });
   screen('local', [
-    h('header', {}, h('h2', {}, '一支手機輪流傳閱')),
+    topbar('單機傳閱', () => home()),
     error ? h('p', { className: 'alert', role: 'alert' }, error) : null,
-    h('div', { className: 'panel' }, stepper('玩家', 'players', 3, 12)),
-    settingsPanel(() => openPicker(() => startLocal())),
-    button('回首頁', () => home(), 'link'),
+    section('玩家', h('div', { className: 'card' }, stepper('人數', 'players', 3, 12))),
+    section('題庫', poolPreview(settings.pool),
+      button(settings.pool.length ? '新增或調整題庫' : '自己挑作品和角色', addPool),
+      settings.pool.length ? null : segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']])),
+    rules(),
   ], button('抽角色開始', start, 'primary'));
 }
 
@@ -49,7 +59,7 @@ function round() {
     h('header', {}, h('h2', {}, `第 ${state.round} 輪`), h('p', { className: 'muted' }, '輪流描述後投票，點選被淘汰的人。')),
     h('div', { className: 'vote' }, state.players.map(p =>
       Object.assign(button(`${p.no} 號${p.alive ? '' : '（出局）'}`, () => eliminate(p)), { disabled: !p.alive }))),
-    button('放棄本局', () => startLocal(), 'link'),
+    button('放棄本局', () => startLocal(), 'text quiet'),
   ]);
 }
 

@@ -51,3 +51,20 @@ test('開始後新玩家不能加入，原玩家可重連', () => {
   assert.equal(join(room, 'new', 'X'), false);
   assert.equal(join(room, 'p1', 'P1'), true);
 });
+
+test('房內的人都能加題庫，只能移除自己的；房主可移除任何人的', () => {
+  const room = createRoom('ABCDE');
+  join(room, 'host', 'H'); join(room, 'g1', 'A'); join(room, 'g2', 'B');
+  const item = { type: 'vn', id: 'v17', title: 'T', image: 'https://evil.example/x.jpg' };
+  act(room, 'g1', { type: 'poolAdd', item });
+  act(room, 'g2', { type: 'poolAdd', item });
+  assert.equal(room.pool.length, 1);
+  assert.equal(room.pool[0].image, null);
+  act(room, 'g2', { type: 'poolRemove', key: 'v17' });
+  assert.equal(room.pool.length, 1);
+  assert.equal(viewFor(room, 'g1').pool[0].mine, true);
+  act(room, 'host', { type: 'poolRemove', key: 'v17' }, true);
+  assert.equal(room.pool.length, 0);
+  act(room, 'g1', { type: 'poolAdd', item: { type: 'char', id: 'v1' } });
+  assert.equal(room.pool.length, 0);
+});
