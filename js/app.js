@@ -2,7 +2,7 @@ import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { createRoom, join, leave, deal, act, viewFor, ROLE } from './room.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { h, button, screen, cardView, NOUN, currentScreen, settings, rules, segmented, section, topbar, thumb } from './ui.js';
+import { h, button, screen, cardView, NOUN, currentScreen, commonView, recentCards, rememberCards, settings, rules, segmented, section, topbar, thumb } from './ui.js';
 import { openPicker, closePicker, refreshPicker } from './picker.js';
 import { popularWorks } from './vndb.js';
 import { openHelp } from './help.js';
@@ -66,7 +66,8 @@ function startHost(code, name, saved) {
       if (undercover + blank >= room.players.length / 2) { error = '臥底加白板必須少於一半人數'; return update(); }
       busy = true; error = ''; update();
       try {
-        const pair = await drawPairWithRetry({ ...settings, pool: room.pool });
+        const pair = await drawPairWithRetry({ ...settings, pool: room.pool, exclude: recentCards() });
+        rememberCards(pair);
         deal(room, { undercover, blank }, pair);
       } catch (e) { error = e.message; }
       busy = false; update();
@@ -137,6 +138,9 @@ function render(v, ctx) {
   const names = Object.fromEntries(v.players.map(p => [p.id, p.name]));
   const noun = NOUN[v.kind];
   const redraw = () => render(v, ctx);
+  const redeal = () => (ctx.host ? button(ctx.busy ? '抽卡中…' : '大家不認識？換一組', () => {
+    if (!ctx.busy && confirm('重新抽一組卡？')) { showCard = false; ctx.deal(); }
+  }, 'text') : null);
   const alert = ctx.error ? h('p', { className: 'alert' }, ctx.error) : null;
   const playerList = (extra = () => '') => h('ul', { className: 'players' }, v.players.map(p =>
     h('li', { className: p.alive ? '' : 'dead' },
@@ -174,7 +178,7 @@ function render(v, ctx) {
       section('題庫', poolPreview(v.pool),
         button(v.pool.length ? '新增或調整題庫' : '自己挑作品和角色', addPool),
         ctx.host && !v.pool.length ? segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']]) : null),
-      ctx.host ? rules() : null,
+      ctx.host ? rules(v.pool.length > 0) : null,
       quit,
     ], ctx.host
       ? Object.assign(button(ctx.busy ? '抽卡中…' : v.players.length < 3 ? '至少要 3 人才能開始' : '開始發牌', ctx.deal, 'primary'),
@@ -185,11 +189,12 @@ function render(v, ctx) {
   if (v.phase === 'reveal') {
     if (me.seen) {
       return screen('waiting', [alert, header('等大家看牌'), playerList(p => p.seen ? '看好了' : '看牌中'), quit],
-        ctx.host ? button('不等了，直接開始', () => ctx.send({ type: 'begin' })) : []);
+        ctx.host ? [button('不等了，直接開始', () => ctx.send({ type: 'begin' })), redeal()] : []);
     }
     if (!showCard) {
-      return screen('cover', [alert, h('div', { className: 'cardback' }, h('span', {}, '？'))],
-        button('翻開我的卡（別讓人看到）', () => { showCard = true; redraw(); }, 'primary'));
+      return screen('cover', [alert, h('div', { className: 'cardback' }, h('span', {}, '？'))], [
+        button('翻開我的卡（別讓人看到）', () => { showCard = true; redraw(); }, 'primary'),
+        redeal()]);
     }
     return screen('mycard', [alert, myCard()],
       button('記住了', () => { showCard = false; ctx.send({ type: 'seen' }); }, 'primary'));
@@ -239,7 +244,7 @@ function render(v, ctx) {
   showCard = false;
   const title = { civilian: '平民獲勝', undercover: '臥底陣營獲勝', blank: '白板獲勝' }[v.winner];
   return screen('end', [
-    alert, h('header', { className: 'hero' }, h('h1', {}, title)), log, playerList(),
+    alert, h('header', { className: 'hero' }, h('h1', {}, title)), log, playerList(), commonView(v.reveal.civilian, v.reveal.undercover),
     header(`平民${noun}`), cardView(v.reveal.civilian),
     header(`臥底${noun}`), cardView(v.reveal.undercover),
     quit,

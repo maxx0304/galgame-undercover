@@ -59,7 +59,29 @@ export function characterView(c) {
   );
 }
 
-export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'char', pool: [] };
+export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'char', difficulty: 'normal', cast: 'f', topic: 'romance', pool: [] };
+
+// 記住最近出過的卡，避免一直重複
+const RECENT = 'recent-cards';
+export const recentCards = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
+export const rememberCards = pair => {
+  try { localStorage.setItem(RECENT, JSON.stringify([...pair.map(c => c.id), ...recentCards()].slice(0, 80))); } catch { /* 無痕模式 */ }
+};
+
+export function commonPoints(a, b) {
+  if (a.kind === 'work') {
+    const mine = new Set(a.tags.map(t => t.name));
+    return b.tags.filter(t => mine.has(t.name)).map(t => TAG_ZH[t.name]).filter(Boolean).slice(0, 8);
+  }
+  const mine = new Set(a.traits.map(t => `${t.group}:${t.name}`));
+  return b.traits.filter(t => mine.has(`${t.group}:${t.name}`))
+    .map(t => { const zh = zhTrait(t.group, t.name); return zh && `${GROUP_ZH[t.group]}：${zh}`; }).filter(Boolean).slice(0, 10);
+}
+export const commonView = (a, b) => {
+  const points = commonPoints(a, b);
+  return h('div', { className: 'card' }, h('b', {}, '兩張卡的共同點'),
+    h('div', { className: 'trait' }, h('div', {}, points.length ? points.map(p => h('span', {}, p)) : '幾乎沒有')));
+};
 
 export const topbar = (title, back, right) => h('nav', { className: 'topbar' },
   back ? button('返回', back, 'text') : h('span'),
@@ -85,11 +107,14 @@ export function segmented(label, key, options) {
   });
   return h('div', { className: 'seg' }, h('span', {}, label), h('div', {}, buttons));
 }
-export const rules = () => section('規則',
+export const rules = (custom = settings.pool.length > 0) => section('規則',
   h('div', { className: 'card' },
+    segmented('玩法', 'mode', [['char', '角色模式（猜角色）'], ['work', '作品模式（猜作品）']]),
+    segmented('難度（兩張卡有多像）', 'difficulty', [['easy', '簡單'], ['normal', '普通'], ['hard', '困難']]),
+    custom ? null : segmented('題材', 'topic', [['romance', '戀愛向'], ['all', '全部']]),
+    custom ? null : segmented('角色性別（角色模式）', 'cast', [['f', '女角'], ['m', '男角'], ['any', '不限']]),
     stepper('臥底人數', 'undercover', 1, 3),
-    stepper('白板人數', 'blank', 0, 2),
-    segmented('玩法', 'mode', [['char', '角色模式（猜角色）'], ['work', '作品模式（猜作品）']])));
+    stepper('白板人數', 'blank', 0, 2)));
 
 export const thumb = item => (item.image
   ? h('img', { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })

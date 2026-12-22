@@ -2,7 +2,7 @@
 import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { ROLE } from './room.js';
-import { h, button, screen, cardView, NOUN, settings, stepper, segmented, section, topbar, rules } from './ui.js';
+import { h, button, screen, cardView, NOUN, commonView, recentCards, rememberCards, settings, stepper, segmented, section, topbar, rules } from './ui.js';
 import { openPicker } from './picker.js';
 import { home, poolPreview } from './app.js';
 
@@ -33,7 +33,8 @@ async function start() {
   try { players = dealRoles(settings.players, settings.undercover, settings.blank); } catch (e) { return startLocal(e.message); }
   screen('loading', h('p', {}, '正在從 VNDB 抽卡…'));
   try {
-    const [civilian, undercover] = await drawPairWithRetry(settings);
+    const [civilian, undercover] = await drawPairWithRetry({ ...settings, exclude: recentCards() });
+    rememberCards([civilian, undercover]);
     state = { players, cards: { civilian, undercover }, round: 1 };
     handOver(0);
   } catch (e) { startLocal(e.message); }
@@ -42,7 +43,8 @@ async function start() {
 function handOver(i) {
   if (i >= state.players.length) return round();
   screen(`hand${i}`, h('div', { className: 'cardback' }, h('span', {}, `${i + 1} 號`)),
-    button(`我是 ${i + 1} 號，翻牌`, () => card(i), 'primary'));
+    [button(`我是 ${i + 1} 號，翻牌`, () => card(i), 'primary'),
+      i === 0 ? button('大家不認識？換一組', start, 'text') : null]);
 }
 
 function card(i) {
@@ -84,6 +86,7 @@ function result(win) {
   screen('localend', [
     h('header', { className: 'hero' }, h('h1', {}, title)),
     h('ul', { className: 'players' }, state.players.map(p => h('li', {}, h('span', {}, `${p.no} 號`), h('small', {}, ROLE[p.role])))),
+    commonView(state.cards.civilian, state.cards.undercover),
     h('header', {}, h('h2', {}, `平民${NOUN[settings.mode]}`)), cardView(state.cards.civilian),
     h('header', {}, h('h2', {}, `臥底${NOUN[settings.mode]}`)), cardView(state.cards.undercover),
   ], [button('回設定', () => startLocal()), button('再來一局', start, 'primary')]);

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dealRoles, winner } from '../js/game.js';
-import { cleanDescription, toCard, choosePair, similarity, workSimilarity, chooseWorkPair } from '../js/vndb.js';
+import { cleanDescription, toCard } from '../js/vndb.js';
+import { similarity, pickUndercover, workSimilarity, pickWork } from '../js/match.js';
 
 test('發身分的人數正確', () => {
   const roles = dealRoles(7, 2, 1).map(p => p.role);
@@ -33,12 +34,20 @@ test('過濾不安全圖片與非主要角色', () => {
   assert.equal(toCard(raw(), ['v2']), null);
 });
 
-test('相似模式抽不同作品、同性別', () => {
-  const c = (id, vnId, sex = 'f') => ({ id, vnId, sex, traits: [] });
-  const [a, b] = choosePair([c(1, 'v1'), c(2, 'v2'), c(3, 'v3', 'm')], 'similar');
-  assert.notEqual(a.vnId, b.vnId);
-  assert.equal(a.sex, b.sex);
-  assert.equal(choosePair([c(1, 'v1')], 'same'), null);
+const ch = (id, hair, length, personality, extra = {}) => ({ id, vnId: 'v' + id, sex: 'f', ...extra, traits: [
+  { name: hair, group: 'Hair' }, { name: length, group: 'Hair' },
+  ...personality.map(name => ({ name, group: 'Personality' }))] });
+
+test('難度決定髮色與性格要多像', () => {
+  const civ = ch(1, 'Black', 'Long', ['Kind', 'Shy']);
+  const twin = ch(2, 'Black', 'Long', ['Kind', 'Shy']);
+  const half = ch(3, 'Black', 'Short', ['Kind']);
+  const other = ch(4, 'Blond', 'Long', ['Kind']);
+  const male = ch(5, 'Black', 'Long', ['Kind', 'Shy'], { sex: 'm' });
+  const all = [civ, twin, half, other, male];
+  assert.equal(pickUndercover(civ, all, 'hard').id, 2);
+  assert.ok([2, 3].includes(pickUndercover(civ, all, 'normal').id));
+  assert.equal(pickUndercover(civ, all, 'easy').id, 4);
 });
 
 test('藍色頭髮和藍色眼睛不算相同特徵', () => {
@@ -51,6 +60,5 @@ test('作品模式：排除同系列，挑標籤相近的', () => {
   const w = (id, tags, related = []) => ({ id, related, tags: tags.map(name => ({ name, rating: 3 })) });
   const a = w('v1', ['Mystery', 'Thriller'], ['v2']);
   assert.ok(workSimilarity(a, w('v3', ['Mystery'])) > workSimilarity(a, w('v4', ['Comedy'])));
-  const [x, y] = chooseWorkPair([a, w('v2', ['Mystery', 'Thriller']), w('v3', ['Mystery'])]);
-  assert.ok(![x.id, y.id].includes('v1') || ![x.id, y.id].includes('v2'));
+  assert.equal(pickWork(a, [a, w('v2', ['Mystery', 'Thriller']), w('v3', ['Mystery'])], 'hard').id, 'v3');
 });
