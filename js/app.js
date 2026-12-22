@@ -70,7 +70,7 @@ function characterView(c) {
     h('div', { className: 'tags' },
       c.traits.filter(t => ['Hair', 'Eyes', 'Personality', 'Role', 'Clothes'].includes(t.group))
         .slice(0, 14).map(t => h('span', {}, t.name))),
-    h('p', { className: 'desc' }, c.description || '（VNDB 沒有這個角色的介紹）'),
+    h('p', { className: 'desc' }, c.description),
   );
 }
 

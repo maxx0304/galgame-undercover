@@ -34,6 +34,8 @@ export function toCard(c, vnIds) {
     vnIds.includes(v.id) && v.spoiler === 0 && (v.role === 'main' || v.role === 'primary'));
   if (!vn) return null;
   const title = lang => vn.titles?.find(t => t.lang === lang)?.title;
+  const description = cleanDescription(c.description);
+  if (description.length < 80) return null; // 介紹太短的角色不好描述
   return {
     id: c.id,
     name: c.original || c.name,
@@ -44,7 +46,7 @@ export function toCard(c, vnIds) {
     work: title('zh-Hant') || title('zh-Hans') || title('ja') || vn.title,
     traits: (c.traits || []).filter(t => t.spoiler === 0 && !t.sexual)
       .map(t => ({ name: t.name, group: t.group_name })),
-    description: cleanDescription(c.description),
+    description,
   };
 }
 

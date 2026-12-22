@@ -22,7 +22,7 @@ test('劇透與 BBCode 會移除', () => {
 });
 
 const raw = (over = {}) => ({
-  id: 'c1', name: 'A', sex: ['f', 'f'], description: null, traits: [],
+  id: 'c1', name: 'A', sex: ['f', 'f'], description: 'x'.repeat(80), traits: [],
   image: { url: 'x', sexual: 0, violence: 0 },
   vns: [{ id: 'v1', role: 'main', spoiler: 0, title: 'T', titles: [] }], ...over,
 });
