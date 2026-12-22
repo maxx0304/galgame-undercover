@@ -46,7 +46,7 @@ const normalize = s => String(s ?? '').toLowerCase().replace(/[\s・･·.\-]/g,
 export function guessMatches(card, guess) {
   const g = normalize(guess);
   if (!g) return false;
-  const names = [card.name, card.romaji].filter(Boolean);
+  const names = [card.name, card.romaji, card.nameZh].filter(Boolean);
   // 全名，或以空白分開的姓／名其中之一
   return names.some(n => normalize(n) === g || n.split(/\s+/).some(part => part.length > 1 && normalize(part) === g));
 }

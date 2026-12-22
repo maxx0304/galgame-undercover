@@ -1,0 +1,48 @@
+// 用角色的日文原名到 Bangumi 查中文名與中文介紹；查不到就維持 VNDB 的資料
+const API = 'https://api.bgm.tv/v0/search/characters?limit=5';
+const normalize = s => String(s ?? '').replace(/[\s・･·＝=]/g, '').toLowerCase();
+
+export function findMatch(card, list) {
+  const want = normalize(card.name);
+  return list.find(c => {
+    const aliases = (c.infobox || []).flatMap(i => Array.isArray(i.value) ? i.value.map(v => v.v) : [i.value]);
+    return [c.name, ...aliases].some(n => normalize(n) === want);
+  });
+}
+
+// 假名比例高就視為日文
+export function isChinese(text) {
+  const kana = (text.match(/[\u3041-\u30fa]/g) || []).length;
+  return /[\u4e00-\u9fff]/.test(text) && kana < text.length * 0.05;
+}
+
+export function extract(match) {
+  const nameZh = match.infobox?.find(i => i.key === '简体中文名')?.value;
+  const summary = (match.summary || '')
+    .replace(/\[mask\][\s\S]*?(\[\/mask\]|$)/gi, '')
+    .replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi, '')
+    .replace(/\r/g, '').trim();
+  return {
+    nameZh: typeof nameZh === 'string' && nameZh ? nameZh : null,
+    descriptionZh: summary.length >= 30 && isChinese(summary) ? summary : null,
+  };
+}
+
+export async function addChinese(card) {
+  try {
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keyword: card.name }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return card;
+    const match = findMatch(card, (await res.json()).data || []);
+    if (!match) return card;
+    const found = extract(match);
+    const toTw = globalThis.OpenCC?.Converter({ from: 'cn', to: 'tw' }) ?? (s => s);
+    return { ...card, nameZh: found.nameZh && toTw(found.nameZh), descriptionZh: found.descriptionZh && toTw(found.descriptionZh) };
+  } catch {
+    return card;
+  }
+}

@@ -1,5 +1,6 @@
 // VNDB Kana API：https://api.vndb.org/kana
 import { shuffle } from './game.js';
+import { addChinese } from './bangumi.js';
 
 const API = 'https://api.vndb.org/kana';
 const CHAR_FIELDS = 'name,original,description,sex,image.url,image.sexual,image.violence,' +
@@ -111,7 +112,7 @@ export async function drawPair({ poolSize, mode, works = [] }) {
 export async function drawPairWithRetry(options, tries = 4) {
   for (let i = 0; i < tries; i++) {
     const pair = await drawPair(options);
-    if (pair) return pair;
+    if (pair) return Promise.all(pair.map(addChinese));
   }
   throw new Error('抽不到合適的角色組合，請再試一次');
 }
