@@ -18,6 +18,14 @@ export function join(room, id, name) {
   return true;
 }
 
+// 電腦玩家：湊人數用。自動看牌、隨機投票，不會描述也不會猜名字
+export function addBot(room) {
+  if (room.phase !== 'lobby' || room.players.length >= 12) return;
+  let n = 1;
+  while (find(room, `bot${n}`)) n++;
+  room.players.push({ id: `bot${n}`, name: `電腦 ${n}`, bot: true, online: true, role: null, alive: true, seen: false });
+}
+
 export function leave(room, id) {
   const p = find(room, id);
   if (!p) return;
@@ -28,7 +36,7 @@ export function leave(room, id) {
 export function deal(room, { undercover, blank }, pair, rand = Math.random) {
   if (room.players.length < 3) throw new Error('至少要 3 人');
   const roles = dealRoles(room.players.length, undercover, blank, rand);
-  room.players.forEach((p, i) => Object.assign(p, { role: roles[i].role, alive: true, seen: false }));
+  room.players.forEach((p, i) => Object.assign(p, { role: roles[i].role, alive: true, seen: !!p.bot }));
   room.cards = { civilian: pair[0], undercover: pair[1] };
   // 打散順序，清單才不會透露答案；太少張等於直接公布，就不給
   room.board = pair.length >= BOARD_MIN ? shuffle(pair, rand) : [];
@@ -61,6 +69,16 @@ function settle(room) {
   if (win) { room.phase = 'end'; room.winner = win; } else startRound(room);
 }
 
+function botVotes(room) {
+  const alive = room.players.filter(p => p.alive);
+  for (const bot of alive.filter(p => p.bot)) {
+    const others = alive.filter(p => p !== bot);
+    room.votes[bot.id] = others[Math.floor(Math.random() * others.length)].id;
+  }
+  // 真人都出局時，沒有人會再送出投票
+  if (alive.every(p => p.bot)) tally(room);
+}
+
 function tally(room) {
   const alive = room.players.filter(p => p.alive);
   // 斷線的人不擋住計票
@@ -78,7 +96,7 @@ function tally(room) {
   const out = find(room, top[0]);
   out.alive = false;
   room.log = `${out.name} 被淘汰（${max} 票），身分是${ROLE[out.role]}`;
-  if (out.role === 'blank') { room.phase = 'guess'; room.guesser = out.id; } else settle(room);
+  if (out.role === 'blank' && !out.bot) { room.phase = 'guess'; room.guesser = out.id; } else settle(room);
 }
 
 export const ROLE = { civilian: '平民', undercover: '臥底', blank: '白板' };
@@ -97,7 +115,11 @@ export function poolItem(x) {
 export function act(room, id, action, fromHost = false) {
   const me = find(room, id);
   if (!me) return;
-  if (action.type === 'poolAdd' && room.phase === 'lobby') {
+  if (action.type === 'addBot' && fromHost) {
+    addBot(room);
+  } else if (action.type === 'removeBots' && room.phase === 'lobby' && fromHost) {
+    room.players = room.players.filter(p => !p.bot);
+  } else if (action.type === 'poolAdd' && room.phase === 'lobby') {
     const item = poolItem(action.item);
     if (item && room.pool.length < POOL_MAX && !room.pool.some(x => x.key === item.key)) {
       room.pool.push({ ...item, by: id, byName: me.name });
@@ -111,6 +133,7 @@ export function act(room, id, action, fromHost = false) {
     startRound(room);
   } else if (action.type === 'openVote' && room.phase === 'talk' && fromHost) {
     room.phase = 'vote';
+    botVotes(room);
   } else if (action.type === 'vote' && room.phase === 'vote' && me.alive) {
     const target = find(room, action.target);
     if (!target?.alive || target === me) return;
@@ -142,7 +165,7 @@ export function viewFor(room, id) {
     kind: room.cards?.civilian.kind === 'work' ? 'work' : 'char',
     pool: room.pool.map(({ by, ...x }) => ({ ...x, mine: by === id })),
     players: room.players.map(p => ({
-      id: p.id, name: p.name, online: p.online, alive: p.alive, seen: p.seen,
+      id: p.id, name: p.name, bot: !!p.bot, online: p.online, alive: p.alive, seen: p.seen,
       voted: p.id in room.votes,
       role: end || !p.alive ? p.role : null,
     })),

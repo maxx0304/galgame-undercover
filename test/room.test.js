@@ -83,3 +83,21 @@ test('候選清單：所有人看到同一份，白板點選猜測', () => {
   deal(room, { undercover: 1, blank: 1 }, cards.slice(0, 2));
   assert.equal(room.board.length, 0);
 });
+
+test('一個人加兩個電腦玩家可以玩完整局', () => {
+  const room = createRoom('ABCDE');
+  join(room, 'me', 'M');
+  act(room, 'me', { type: 'addBot' }, true);
+  act(room, 'me', { type: 'addBot' }, true);
+  deal(room, { undercover: 1, blank: 0 }, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  act(room, 'me', { type: 'seen' });
+  assert.equal(room.phase, 'talk');
+  for (let i = 0; i < 100 && room.phase !== 'end'; i++) {
+    act(room, 'me', { type: 'openVote' }, true);
+    const me = room.players[0];
+    if (room.phase === 'vote' && me.alive) {
+      act(room, 'me', { type: 'vote', target: room.players.find(p => p.alive && p !== me).id });
+    }
+  }
+  assert.equal(room.phase, 'end');
+});
