@@ -6,6 +6,7 @@ import { h, button, screen, cardView, NOUN, currentScreen, commonView, recentCar
 import { openPicker, closePicker, refreshPicker } from './picker.js';
 import { popularWorks } from './vndb.js';
 import { openHelp } from './help.js';
+import { openBoard, closeBoard } from './board.js';
 import { startLocal } from './local.js';
 
 const store = {
@@ -18,6 +19,7 @@ store.set(sessionStorage, 'pid', pid);
 
 export function home(error) {
   closePicker();
+  closeBoard();
   const name = h('input', { id: 'nick', placeholder: '例如：小明', maxLength: 12, value: store.get(localStorage, 'name') || '' });
   const code = h('input', {
     id: 'code', className: 'codein', placeholder: '5 碼', maxLength: 5, autocapitalize: 'characters', autocomplete: 'off',
@@ -102,7 +104,7 @@ function startHost(code, name, saved) {
 // ── 玩家 ──
 function startGuest(code, name) {
   let view = null, status = '連線中…', net;
-  const stop = () => { closePicker(); net.destroy(); sessionStorage.removeItem('guest'); };
+  const stop = () => { closeBoard(); closePicker(); net.destroy(); sessionStorage.removeItem('guest'); };
   const draw = () => view ? render(view, ctx) : screen('connecting', h('p', {}, status), button('取消', () => { stop(); home(); }));
   const ctx = {
     host: false,
@@ -135,6 +137,7 @@ function render(v, ctx) {
   const { me } = v;
   view = v;
   if (v.phase === 'lobby') refreshPicker(); else closePicker();
+  if (v.phase === 'lobby' || v.phase === 'end') closeBoard();
   const names = Object.fromEntries(v.players.map(p => [p.id, p.name]));
   const noun = NOUN[v.kind];
   const redraw = () => render(v, ctx);
@@ -204,6 +207,7 @@ function render(v, ctx) {
     return screen('peek', [alert, myCard()], button('蓋牌', () => { showCard = false; redraw(); }, 'primary'));
   }
   const peek = button('看我的卡', () => { showCard = true; redraw(); });
+  const boardButton = v.board.length ? button('候選清單', () => openBoard(v.board)) : null;
   const log = v.log ? h('p', { className: 'log' }, v.log) : null;
 
   if (v.phase === 'talk') {
@@ -212,7 +216,7 @@ function render(v, ctx) {
       header(`第 ${v.round} 輪：描述`, v.kind === 'work' ? '照順序各說一句，不能講出作品名或角色名' : '照順序各說一句，不能講出角色名或作品名'),
       h('ol', { className: 'order' }, v.order.map(id => h('li', {}, names[id] + (id === me.id ? '（你）' : '')))),
       quit,
-    ], [peek, ctx.host ? button('大家講完了，開始投票', () => ctx.send({ type: 'openVote' }), 'primary') : null]);
+    ], [peek, boardButton, ctx.host ? button('大家講完了，開始投票', () => ctx.send({ type: 'openVote' }), 'primary') : null]);
   }
 
   if (v.phase === 'vote') {
@@ -226,19 +230,22 @@ function render(v, ctx) {
         me.vote === p.id ? 'on' : ''))) : null,
       h('p', { className: 'muted' }, `已投 ${v.players.filter(p => p.voted).length} / ${v.players.filter(p => p.alive).length}`),
       quit,
-    ], [peek, ctx.host ? button('結束投票', () => ctx.send({ type: 'closeVote' })) : null]);
+    ], [peek, boardButton, ctx.host ? button('結束投票', () => ctx.send({ type: 'closeVote' })) : null]);
   }
 
   if (v.phase === 'guess') {
+    const list = v.board.length > 0;
     const input = h('input', { placeholder: v.kind === 'work' ? '平民的作品名' : '平民的角色名（姓或名即可）', value: guessText, oninput: () => { guessText = input.value; } });
+    const mine = list
+      ? button('從清單裡猜', () => openBoard(v.board, pick => ctx.send({ type: 'guess', pick })), 'primary')
+      : button('就猜這個', () => ctx.send({ type: 'guess', text: input.value }), 'primary');
     return screen('guess', [
       alert, log,
       me.guessing
-        ? h('div', { className: 'panel' }, h('h2', {}, '白板的最後機會'), input)
-        : header(`白板正在猜${noun}名…`),
+        ? h('div', { className: 'card' }, h('h2', {}, '白板的最後機會'), list ? h('p', {}, '只能猜一次。') : input)
+        : header(`白板正在猜${noun}…`),
       quit,
-    ], me.guessing ? button('就猜這個', () => ctx.send({ type: 'guess', text: input.value }), 'primary')
-      : ctx.host ? button('跳過猜測', () => ctx.send({ type: 'skipGuess' })) : []);
+    ], me.guessing ? mine : [boardButton, ctx.host ? button('跳過猜測', () => ctx.send({ type: 'skipGuess' })) : null]);
   }
 
   showCard = false;

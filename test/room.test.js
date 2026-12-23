@@ -68,3 +68,18 @@ test('房內的人都能加題庫，只能移除自己的；房主可移除任�
   act(room, 'g1', { type: 'poolAdd', item: { type: 'char', id: 'v1' } });
   assert.equal(room.pool.length, 0);
 });
+
+test('候選清單：所有人看到同一份，白板點選猜測', () => {
+  const room = createRoom('ABCDE');
+  for (let i = 0; i < 5; i++) join(room, 'p' + i, 'P' + i);
+  const cards = Array.from({ length: 10 }, (_, i) => ({ id: 'c' + i, name: 'N' + i }));
+  deal(room, { undercover: 1, blank: 1 }, cards);
+  assert.equal(viewFor(room, 'p0').board.length, 10);
+  assert.deepEqual(viewFor(room, 'p0').board, viewFor(room, 'p1').board);
+  const blank = room.players.find(p => p.role === 'blank');
+  Object.assign(room, { phase: 'guess', guesser: blank.id });
+  act(room, blank.id, { type: 'guess', pick: 'c0' });
+  assert.equal(room.winner, 'blank');
+  deal(room, { undercover: 1, blank: 1 }, cards.slice(0, 2));
+  assert.equal(room.board.length, 0);
+});

@@ -2,6 +2,9 @@
 import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { ROLE } from './room.js';
+import { openBoard } from './board.js';
+import { BOARD_MIN } from './room.js';
+import { shuffle } from './game.js';
 import { h, button, screen, cardView, NOUN, commonView, recentCards, rememberCards, settings, stepper, segmented, section, topbar, rules } from './ui.js';
 import { openPicker } from './picker.js';
 import { home, poolPreview } from './app.js';
@@ -33,9 +36,10 @@ async function start() {
   try { players = dealRoles(settings.players, settings.undercover, settings.blank); } catch (e) { return startLocal(e.message); }
   screen('loading', h('p', {}, '正在從 VNDB 抽卡…'));
   try {
-    const [civilian, undercover] = await drawPairWithRetry({ ...settings, exclude: recentCards() });
-    rememberCards([civilian, undercover]);
-    state = { players, cards: { civilian, undercover }, round: 1 };
+    const cards = await drawPairWithRetry({ ...settings, exclude: recentCards() });
+    const [civilian, undercover] = cards;
+    rememberCards(cards);
+    state = { players, cards: { civilian, undercover }, board: cards.length >= BOARD_MIN ? shuffle(cards) : [], round: 1 };
     handOver(0);
   } catch (e) { startLocal(e.message); }
 }
@@ -61,6 +65,7 @@ function round() {
     h('header', {}, h('h2', {}, `第 ${state.round} 輪`), h('p', { className: 'muted' }, '輪流描述後投票，點選被淘汰的人。')),
     h('div', { className: 'vote' }, state.players.map(p =>
       Object.assign(button(`${p.no} 號${p.alive ? '' : '（出局）'}`, () => eliminate(p)), { disabled: !p.alive }))),
+    state.board.length ? button('候選清單', () => openBoard(state.board)) : null,
     button('放棄本局', () => startLocal(), 'text quiet'),
   ]);
 }
@@ -78,7 +83,8 @@ function eliminate(p) {
     h('div', { className: 'panel center' },
       h('h2', {}, `${p.no} 號是${ROLE[p.role]}`),
       p.role === 'blank' ? h('p', {}, `白板可以猜一次平民的${NOUN[settings.mode]}名，大家判定。`) : null),
-  ], [p.role === 'blank' ? button('猜中了，白板獲勝', () => result('blank')) : null, button('繼續', next, 'primary')]);
+  ], [p.role === 'blank' && state.board.length ? button('候選清單', () => openBoard(state.board)) : null,
+    p.role === 'blank' ? button('猜中了，白板獲勝', () => result('blank')) : null, button('繼續', next, 'primary')]);
 }
 
 function result(win) {

@@ -59,13 +59,13 @@ export function characterView(c) {
   );
 }
 
-export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'char', difficulty: 'normal', cast: 'f', topic: 'romance', pool: [] };
+export const settings = { undercover: 1, blank: 0, poolSize: 200, mode: 'char', difficulty: 'normal', cast: 'f', topic: 'romance', board: true, pool: [] };
 
 // 記住最近出過的卡，避免一直重複
 const RECENT = 'recent-cards';
 export const recentCards = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } };
 export const rememberCards = pair => {
-  try { localStorage.setItem(RECENT, JSON.stringify([...pair.map(c => c.id), ...recentCards()].slice(0, 80))); } catch { /* 無痕模式 */ }
+  try { localStorage.setItem(RECENT, JSON.stringify([...pair.slice(0, 2).map(c => c.id), ...recentCards()].slice(0, 80))); } catch { /* 無痕模式 */ }
 };
 
 export function commonPoints(a, b) {
@@ -113,6 +113,7 @@ export const rules = (custom = settings.pool.length > 0) => section('規則',
     segmented('難度（兩張卡有多像）', 'difficulty', [['easy', '簡單'], ['normal', '普通'], ['hard', '困難']]),
     custom ? null : segmented('題材', 'topic', [['romance', '戀愛向'], ['all', '全部']]),
     custom ? null : segmented('角色性別（角色模式）', 'cast', [['f', '女角'], ['m', '男角'], ['any', '不限']]),
+    segmented('本局候選清單', 'board', [[true, '開（可查資料）'], [false, '關']]),
     stepper('臥底人數', 'undercover', 1, 3),
     stepper('白板人數', 'blank', 0, 2)));
 

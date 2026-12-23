@@ -128,3 +128,7 @@ a { color:var(--accent); }
 .tags { margin-top:8px; }
 .vncard .cast img { width:64px; height:80px; object-fit:contain; padding:0; border-radius:6px; }
 .cast figure { flex-basis:64px; }
+.board { height:85dvh; }
+.board-head { position:sticky; top:0; z-index:1; background:var(--bg); padding:4px 16px; border-bottom:1px solid var(--line); }
+.board .help-body { padding-top:8px; }
+button.wide { display:block; width:100%; }

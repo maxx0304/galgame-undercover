@@ -76,3 +76,12 @@ export function pickWork(civilian, candidates, difficulty = 'normal', rand = Mat
   const band = ranked.slice(Math.min(from, Math.max(0, ranked.length - 3)), to);
   return band[Math.floor(rand() * band.length)];
 }
+
+export const BOARD_SIZE = 10;
+// 干擾項也要跟平民卡相近，否則清單裡最像的兩張就是答案
+export function pickDecoys(civilian, undercover, candidates, score, rand = Math.random) {
+  const seen = new Set([civilian.id, undercover.id]);
+  const others = candidates.filter(c => !seen.has(c.id) && seen.add(c.id));
+  const near = shuffle(others, rand).sort((a, b) => score(civilian, b) - score(civilian, a)).slice(0, 20);
+  return shuffle(near, rand).slice(0, BOARD_SIZE - 2);
+}

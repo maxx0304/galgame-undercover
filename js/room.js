@@ -1,8 +1,10 @@
 // 房間狀態與規則。房主的手機持有完整狀態，其他人只收到 viewFor() 的結果。
 import { dealRoles, winner, shuffle } from './game.js';
 
+export const BOARD_MIN = 5;
+
 export const createRoom = code => ({
-  code, phase: 'lobby', players: [], cards: null, pool: [], round: 0, order: [], votes: {}, log: '', winner: null,
+  code, phase: 'lobby', players: [], cards: null, board: [], pool: [], round: 0, order: [], votes: {}, log: '', winner: null,
 });
 
 const find = (room, id) => room.players.find(p => p.id === id);
@@ -28,6 +30,8 @@ export function deal(room, { undercover, blank }, pair, rand = Math.random) {
   const roles = dealRoles(room.players.length, undercover, blank, rand);
   room.players.forEach((p, i) => Object.assign(p, { role: roles[i].role, alive: true, seen: false }));
   room.cards = { civilian: pair[0], undercover: pair[1] };
+  // 打散順序，清單才不會透露答案；太少張等於直接公布，就不給
+  room.board = pair.length >= BOARD_MIN ? shuffle(pair, rand) : [];
   Object.assign(room, { phase: 'reveal', round: 0, votes: {}, log: '', winner: null });
 }
 
@@ -116,7 +120,8 @@ export function act(room, id, action, fromHost = false) {
     for (const p of room.players) if (!(p.id in room.votes)) p.online = false;
     if (Object.keys(room.votes).length) tally(room);
   } else if (action.type === 'guess' && room.phase === 'guess' && id === room.guesser) {
-    if (guessMatches(room.cards.civilian, action.text)) {
+    const right = action.pick ? action.pick === room.cards.civilian.id : guessMatches(room.cards.civilian, action.text);
+    if (right) {
       Object.assign(room, { phase: 'end', winner: 'blank', log: `${me.name} 猜中了平民角色` });
     } else { room.log = `${me.name} 猜錯了`; settle(room); }
   } else if (action.type === 'skipGuess' && room.phase === 'guess' && fromHost) {
@@ -124,7 +129,7 @@ export function act(room, id, action, fromHost = false) {
   } else if (action.type === 'lobby' && fromHost) {
     room.players = room.players.filter(p => p.online);
     room.players.forEach(p => Object.assign(p, { role: null, alive: true, seen: false }));
-    Object.assign(room, { phase: 'lobby', cards: null, log: '', winner: null });
+    Object.assign(room, { phase: 'lobby', cards: null, board: [], log: '', winner: null });
   }
 }
 
@@ -148,6 +153,7 @@ export function viewFor(room, id) {
       card: room.cards && me.role !== 'blank' ? room.cards[me.role] : null,
       guessing: room.phase === 'guess' && room.guesser === id,
     },
+    board: room.phase === 'lobby' ? [] : room.board,
     reveal: end ? room.cards : null,
   };
 }

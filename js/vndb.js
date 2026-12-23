@@ -1,7 +1,7 @@
 // VNDB Kana API：https://api.vndb.org/kana
 import { shuffle } from './game.js';
 import { addChinese, addChineseWork, searchNames } from './bangumi.js';
-import { pickUndercover, pickWork, hairColor } from './match.js';
+import { pickUndercover, pickWork, pickDecoys, similarity, workSimilarity, hairColor } from './match.js';
 
 const API = 'https://api.vndb.org/kana';
 const CHAR_FIELDS = 'name,original,description,sex,image.url,image.sexual,image.violence,' +
@@ -177,7 +177,8 @@ async function drawFromPool(pool, difficulty, exclude) {
   if (list.length < 2) throw new Error('題庫裡可用的角色不到 2 名，請再加作品或角色');
   const civilian = pickOne(fresh(list, exclude));
   const others = list.filter(c => c.id !== civilian.id);
-  return [civilian, pickUndercover(civilian, fresh(others, exclude), difficulty) ?? pickOne(others)];
+  const undercover = pickUndercover(civilian, fresh(others, exclude), difficulty) ?? pickOne(others);
+  return [civilian, undercover, ...pickDecoys(civilian, undercover, others.filter(c => c.sex === civilian.sex), similarity)];
 }
 
 export async function drawPair({ poolSize, pool = [], difficulty = 'normal', cast = 'f', topic = 'romance', exclude = [] }) {
@@ -204,7 +205,8 @@ export async function drawPair({ poolSize, pool = [], difficulty = 'normal', cas
   const candidates = found.map(c => toCard(c, [], true))
     .filter(c => describable(c) && !series.includes(c.vnId));
   const undercover = pickUndercover(civilian, fresh(candidates, exclude), difficulty);
-  return undercover && [civilian, undercover];
+  const sameSex = [...candidates, ...civilians.filter(c => !series.includes(c.vnId))].filter(c => c.sex === civilian.sex);
+  return undercover && [civilian, undercover, ...pickDecoys(civilian, undercover, sameSex, similarity)];
 }
 
 // ── 作品模式 ──
@@ -236,13 +238,14 @@ export async function drawWorks({ poolSize, pool = [], difficulty = 'normal', to
   if (cards.length < 2) return null;
   const civilian = pickOne(fresh(cards, exclude));
   const others = cards.filter(c => c.id !== civilian.id);
-  const pair = [civilian, pickWork(civilian, fresh(others, exclude), difficulty) ?? pickOne(others)];
+  const undercover = pickWork(civilian, fresh(others, exclude), difficulty) ?? pickOne(others);
+  const all = [civilian, undercover, ...pickDecoys(civilian, undercover, others, workSimilarity)];
 
   // 附上主要角色的立繪，方便認出是哪部
-  const cast = await characters(['and', ['vn', '=', byId(pair.map(c => c.id))], MAIN]);
-  return pair.map(card => ({
+  const chars = await characters(['and', ['vn', '=', byId(all.map(c => c.id))], MAIN]);
+  return all.map(card => ({
     ...card,
-    cast: cast.map(c => toCard(c, [card.id], true)).filter(c => c?.vnId === card.id).slice(0, 6)
+    cast: chars.map(c => toCard(c, [card.id], true)).filter(c => c?.vnId === card.id).slice(0, 6)
       .map(c => ({ name: c.name, image: c.image })),
   }));
 }
@@ -251,8 +254,9 @@ export async function drawWorks({ poolSize, pool = [], difficulty = 'normal', to
 export async function drawPairWithRetry(options, tries = 4) {
   const work = options.mode === 'work';
   for (let i = 0; i < tries; i++) {
-    const pair = await (work ? drawWorks : drawPair)(options);
-    if (pair) return Promise.all(pair.map(work ? addChineseWork : addChinese));
+    // [平民卡, 臥底卡, ...干擾項]
+    const cards = await (work ? drawWorks : drawPair)(options);
+    if (cards) return Promise.all((options.board === false ? cards.slice(0, 2) : cards).map(work ? addChineseWork : addChinese));
   }
   throw new Error('抽不到合適的組合，請再試一次');
 }
