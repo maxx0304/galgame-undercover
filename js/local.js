@@ -17,6 +17,7 @@ export function startLocal(error) {
     items: () => settings.pool,
     add: item => settings.pool.push(item),
     remove: key => { settings.pool = settings.pool.filter(x => x.key !== key); },
+    setChars: (key, chars) => { settings.pool = settings.pool.map(x => (x.key === key ? { ...x, chars } : x)); },
     canRemove: () => true,
     done: () => startLocal(),
   });

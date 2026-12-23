@@ -102,13 +102,16 @@ function tally(room) {
 export const ROLE = { civilian: '平民', undercover: '臥底', blank: '白板' };
 
 export const POOL_MAX = 30;
+const charList = list => (Array.isArray(list) ? [...new Set(list.filter(c => /^c\d+$/.test(c)))].slice(0, 60) : []);
+
 // 題庫內容來自其他玩家的手機，只收格式正確的欄位
 export function poolItem(x) {
   const prefix = { vn: 'v', char: 'c' }[x?.type];
   if (!prefix || !new RegExp(`^${prefix}\\d+$`).test(x.id)) return null;
   const text = s => String(s ?? '').slice(0, 80);
   const image = typeof x.image === 'string' && x.image.startsWith('https://t.vndb.org/') ? x.image : null;
-  return { key: x.id, type: x.type, id: x.id, title: text(x.title), sub: text(x.sub), image };
+  const chars = x.type === 'vn' ? charList(x.chars) : [];
+  return { key: x.id, type: x.type, id: x.id, title: text(x.title), sub: text(x.sub), image, ...(chars.length ? { chars } : {}) };
 }
 
 // fromHost：只有房主能推進階段
@@ -124,6 +127,9 @@ export function act(room, id, action, fromHost = false) {
     if (item && room.pool.length < POOL_MAX && !room.pool.some(x => x.key === item.key)) {
       room.pool.push({ ...item, by: id, byName: me.name });
     }
+  } else if (action.type === 'poolChars' && room.phase === 'lobby') {
+    const item = room.pool.find(x => x.key === action.key && x.type === 'vn');
+    if (item && (fromHost || item.by === id)) item.chars = charList(action.chars);
   } else if (action.type === 'poolRemove' && room.phase === 'lobby') {
     room.pool = room.pool.filter(x => x.key !== action.key || !(fromHost || x.by === id));
   } else if (action.type === 'seen' && room.phase === 'reveal') {

@@ -1,6 +1,6 @@
 // 題庫選擇畫面。蓋在遊戲畫面上，房間更新時不會打斷搜尋。
 import { h, button, thumb } from './ui.js';
-import { popularWorks, popularCharacters, searchWorks, searchCharacters } from './vndb.js';
+import { popularWorks, popularCharacters, searchWorks, searchCharacters, workCharacters } from './vndb.js';
 import { POOL_MAX } from './room.js';
 
 const TABS = {
@@ -17,7 +17,7 @@ export function closePicker() {
 }
 export const refreshPicker = () => open?.refresh();
 
-// api: { items(), add(item), remove(key), canRemove(item), done() }
+// api: { items(), add(item), remove(key), setChars(key, ids), canRemove(item), done() }
 export function openPicker(api) {
   closePicker();
   let tab = 'vn', results = [], seq = 0, timer;
@@ -28,20 +28,73 @@ export function openPicker(api) {
   const status = h('p', { className: 'muted', role: 'status' });
   const grid = h('div', { className: 'grid' });
   const tail = h('p', { className: 'muted center' });
-  const tabs = Object.entries(TABS).map(([key, t]) => Object.assign(button(t.label, () => { tab = key; load(); }), { id: `tab-${key}` }));
+  const tabs = Object.entries(TABS).map(([key, t]) => Object.assign(button(t.label, () => { tab = key; editing = null; load(); }), { id: `tab-${key}` }));
+
+  // 單一作品的角色清單；選取立即生效
+  const castTitle = h('h3');
+  const castHint = h('p', { className: 'muted', role: 'status' });
+  const castGrid = h('div', { className: 'grid' });
+  const cast = h('div', { hidden: true },
+    button('← 回題庫', () => { editing = null; draw(); }, 'text'), castTitle, castHint, castGrid);
+  let editing = null, list = [];
+
+  async function editChars(key) {
+    const item = api.items().find(x => x.key === key);
+    if (!item) return;
+    editing = key; list = [];
+    castTitle.textContent = item.title;
+    draw();
+    castHint.textContent = '載入角色中…';
+    cast.parentElement.scrollTop = 0;
+    try {
+      const found = await workCharacters(item.id);
+      if (editing !== key) return;
+      list = found;
+      draw();
+    } catch (e) {
+      if (editing === key) castHint.textContent = e.message;
+    }
+  }
+
+  function drawCast(item) {
+    const picked = new Set(item.chars?.length ? item.chars : list.filter(c => c.main).map(c => c.id));
+    const allowed = api.canRemove(item);
+    castHint.textContent = list.length
+      ? `會抽的角色：${picked.size} 人。${allowed ? '點一下加入或排除。' : '只有加入的人和房主能改。'}`
+      : '這部作品沒有可用的角色';
+    castGrid.replaceChildren(...list.map(c => {
+      const on = picked.has(c.id);
+      const b = button('', () => {
+        const next = new Set(picked);
+        if (on) next.delete(c.id); else next.add(c.id);
+        if (!next.size) { castHint.textContent = '至少留一個角色；整部不要的話回題庫移除'; return; }
+        api.setChars(item.key, [...next]);
+        draw();
+      }, on ? 'tile on' : 'tile off');
+      b.disabled = !allowed;
+      b.ariaPressed = String(on);
+      b.append(thumb({ image: c.image, title: c.name }), h('span', { className: 'name' }, c.name), h('span', { className: 'sub' }, c.roleZh));
+      return b;
+    }));
+  }
 
   function draw() {
     const items = api.items();
     const keys = new Set(items.map(x => x.key));
     count.textContent = `${items.length} / ${POOL_MAX}`;
+    const current = editing && items.find(x => x.key === editing);
+    if (editing && !current) editing = null; // 別人移除了這部
+    cast.hidden = !current;
+    for (const el of [chosen, status, grid, tail]) el.hidden = !!current;
+    if (current) return drawCast(current);
     chosen.replaceChildren(...(items.length ? items.map(x => {
-      const b = button('', () => { if (api.canRemove(x)) { api.remove(x.key); draw(); } }, 'chip');
-      b.append(thumb(x), h('span', {}, x.title));
-      b.disabled = !api.canRemove(x);
-      b.ariaLabel = `移除 ${x.title}`;
-      if (b.disabled) b.append(h('small', {}, x.byName || ''));
-      else b.append(h('i', {}, '移除'));
-      return b;
+      const allowed = api.canRemove(x);
+      const remove = button(allowed ? '移除' : (x.byName || ''), () => { api.remove(x.key); draw(); }, 'mini warn');
+      remove.disabled = !allowed;
+      remove.ariaLabel = `移除 ${x.title}`;
+      return h('div', { className: 'chip' }, thumb(x), h('span', {}, x.title),
+        x.type === 'vn' ? button(x.chars?.length ? `已挑 ${x.chars.length} 人` : '挑角色', () => editChars(x.key), 'mini') : null,
+        remove);
     }) : [h('p', { className: 'muted' }, '還沒加任何東西，會從熱門作品抽角色。')]));
     grid.replaceChildren(...results.map(item => tile(item, keys)));
   }
@@ -112,14 +165,14 @@ export function openPicker(api) {
     loadMore();
   }
 
-  input.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 450); };
+  input.oninput = () => { if (editing) { editing = null; draw(); } clearTimeout(timer); timer = setTimeout(load, 450); };
   const done = () => { clearTimeout(timer); closePicker(); api.done?.(); };
   const sheet = h('div', { className: 'sheet', role: 'dialog', ariaLabel: '題庫' },
     h('div', { className: 'sheet-head' },
       h('nav', { className: 'topbar' }, h('span'), h('h2', {}, '題庫 ', count), button('完成', done, 'text strong')),
       h('form', { onsubmit: e => { e.preventDefault(); input.blur(); clearTimeout(timer); load(); } }, input),
       h('div', { className: 'tabs' }, tabs)),
-    h('div', { className: 'sheet-body', onscroll: () => loadMore() }, chosen, status, grid, tail));
+    h('div', { className: 'sheet-body', onscroll: () => { if (!editing) loadMore(); } }, chosen, status, grid, tail, cast));
   document.body.append(sheet);
   document.body.classList.add('locked');
   open = { sheet, refresh: draw };

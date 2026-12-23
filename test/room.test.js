@@ -101,3 +101,13 @@ test('一個人加兩個電腦玩家可以玩完整局', () => {
   }
   assert.equal(room.phase, 'end');
 });
+
+test('挑角色：只有加入者或房主能改，格式不對的忽略', () => {
+  const room = createRoom('ABCDE');
+  join(room, 'host', 'H'); join(room, 'g1', 'A'); join(room, 'g2', 'B');
+  act(room, 'g1', { type: 'poolAdd', item: { type: 'vn', id: 'v17', title: 'T' } });
+  act(room, 'g2', { type: 'poolChars', key: 'v17', chars: ['c1'] });
+  assert.equal(room.pool[0].chars, undefined);
+  act(room, 'g1', { type: 'poolChars', key: 'v17', chars: ['c1', 'x', 'c1'] });
+  assert.deepEqual(room.pool[0].chars, ['c1']);
+});

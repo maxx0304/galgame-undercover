@@ -38,7 +38,8 @@ export function toCard(c, vnIds, picked = false) {
   const isMain = v => v.role === 'main' || v.role === 'primary';
   const open = (c.vns || []).filter(v => v.spoiler === 0);
   // 指定的角色不限定位；從作品抽的只取主要角色
-  const vn = picked ? (open.find(isMain) ?? open[0]) : open.find(v => vnIds.includes(v.id) && isMain(v));
+  const here = open.filter(v => vnIds.includes(v.id));
+  const vn = picked ? (here[0] ?? open.find(isMain) ?? open[0]) : here.find(isMain);
   if (!vn) return null;
   const title = lang => vn.titles?.find(t => t.lang === lang)?.title;
   const description = cleanDescription(c.description);
@@ -93,6 +94,19 @@ export const popularCharacters = (page = 1) => cached(`chars:${page}`, async () 
     filters: ['and', ['vn', '=', byId(ids)], MAIN], fields: CHAR_FIELDS, results: 100,
   });
   return { items: results.map(c => toCard(c, ids)).filter(Boolean).map(charItem), more };
+});
+
+const ROLE_ORDER = ['main', 'primary', 'side'];
+const ROLE_ZH = { main: '主角', primary: '主要角色', side: '配角' };
+
+// 「挑角色」用：一部作品的主角、主要角色和配角
+export const workCharacters = id => cached(`cast:${id}`, async () => {
+  const { results } = await post('character', { filters: ['vn', '=', ['id', '=', id]], fields: CHAR_FIELDS, results: 100 });
+  return results.map(c => {
+    const role = c.vns?.find(v => v.id === id && v.spoiler === 0)?.role;
+    const card = ROLE_ORDER.includes(role) ? toCard(c, [id], true) : null;
+    return card && { id: card.id, name: card.name, image: card.image, role, roleZh: ROLE_ZH[role], main: role !== 'side' };
+  }).filter(Boolean).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
 });
 
 // 先用原字串查；查不到再試簡體（VNDB 多半只收簡體中文名）
@@ -158,18 +172,24 @@ const describable = c => c && hairColor(c) && c.traits.filter(t => t.group === '
   c.description.length >= 80;
 
 async function drawFromPool(pool, difficulty, exclude) {
-  const works = shuffle(pool.filter(x => x.type === 'vn').map(x => x.id)).slice(0, 10);
-  const chosen = pool.filter(x => x.type === 'char').map(x => x.id);
+  const items = shuffle(pool.filter(x => x.type === 'vn')).slice(0, 10);
+  const works = items.map(x => x.id);
+  // 有挑過角色的作品只用挑的那些，其他作品取主要角色
+  const whole = items.filter(x => !x.chars?.length).map(x => x.id);
+  const chosen = [...new Set([
+    ...pool.filter(x => x.type === 'char').map(x => x.id),
+    ...items.flatMap(x => x.chars ?? []),
+  ])].slice(0, 100);
   const cards = new Map();
-  if (works.length) {
-    for (const c of await characters(['and', ['vn', '=', byId(works)], MAIN])) {
-      const card = toCard(c, works);
+  if (whole.length) {
+    for (const c of await characters(['and', ['vn', '=', byId(whole)], MAIN])) {
+      const card = toCard(c, whole);
       if (card) cards.set(card.id, card);
     }
   }
   if (chosen.length) {
     for (const c of await characters(byId(chosen))) {
-      const card = toCard(c, [], true);
+      const card = toCard(c, works, true);
       if (card) cards.set(card.id, card);
     }
   }

@@ -24,6 +24,21 @@ export function screen(key, body, actions = []) {
   window.scrollTo(0, same ? y : 0);
 }
 
+// 沒標記的劇透通常寫在後段，先只露開頭
+export function excerpt(text, max = 90) {
+  const first = String(text).split(/\n+/).find(line => line.trim()) ?? '';
+  const sentences = first.match(/[^。！？.!?]+[。！？.!?]?/g) ?? [first];
+  let out = sentences[0];
+  for (const s of sentences.slice(1)) { if ((out + s).length > max) break; out += s; }
+  return out.length > max * 1.6 ? `${out.slice(0, max)}…` : out.trim();
+}
+function intro(label, text) {
+  const short = excerpt(text);
+  const rest = short.replace(/…$/, '').length < text.trim().length;
+  return h('details', {}, h('summary', {}, `${label}（可能有雷）`), h('p', {}, short),
+    rest ? h('details', {}, h('summary', {}, '看全文（劇透風險較高）'), h('p', {}, text)) : null);
+}
+
 export const NOUN = { char: '角色', work: '作品' };
 export const cardView = c => (c.kind === 'work' ? workView(c) : characterView(c));
 
@@ -37,7 +52,7 @@ function workView(c) {
       h('div', { className: 'tags trait' }, h('div', {}, tags.map(t => h('span', {}, t)))),
       c.cast.length ? h('div', { className: 'covers cast' }, c.cast.map(x => h('figure', {},
         h('img', { src: x.image, alt: '', referrerPolicy: 'no-referrer' }), h('figcaption', {}, x.name)))) : null,
-      h('details', {}, h('summary', {}, c.descriptionZh ? '作品簡介（Bangumi）' : '作品簡介（英文原文）'), h('p', {}, c.descriptionZh || c.description)),
+      intro(c.descriptionZh ? '作品簡介（Bangumi）' : '作品簡介（英文原文）', c.descriptionZh || c.description),
     ),
   );
 }
@@ -54,7 +69,7 @@ export function characterView(c) {
       h('div', { className: 'muted' }, [c.nameZh && c.nameZh !== c.name ? c.name : null, c.romaji !== c.name ? c.romaji : null].filter(Boolean).join('／')),
       h('div', { className: 'work' }, `《${c.work}》`),
       groups,
-      h('details', {}, h('summary', {}, c.descriptionZh ? '角色介紹（Bangumi）' : '角色介紹（英文原文）'), h('p', {}, c.descriptionZh || c.description)),
+      intro(c.descriptionZh ? '角色介紹（Bangumi）' : '角色介紹（英文原文）', c.descriptionZh || c.description),
     ),
   );
 }

@@ -168,6 +168,7 @@ function render(v, ctx) {
       items: () => view.pool,
       add: item => ctx.send({ type: 'poolAdd', item }),
       remove: key => ctx.send({ type: 'poolRemove', key }),
+      setChars: (key, chars) => ctx.send({ type: 'poolChars', key, chars }),
       canRemove: x => ctx.host || x.mine,
     });
     return screen('lobby', [
