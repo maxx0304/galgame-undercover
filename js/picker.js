@@ -1,11 +1,11 @@
 // 題庫選擇畫面。蓋在遊戲畫面上，房間更新時不會打斷搜尋。
-import { h, button, thumb } from './ui.js';
+import { h, button, thumb, poolFor } from './ui.js';
 import { popularWorks, popularCharacters, searchWorks, searchCharacters, workCharacters } from './vndb.js';
 import { POOL_MAX } from './room.js';
 
 const TABS = {
-  vn: { label: '作品', popular: popularWorks, search: searchWorks, hint: '搜尋作品名，中／日／英皆可', head: '熱門作品' },
-  char: { label: '角色', popular: popularCharacters, search: searchCharacters, hint: '搜尋角色名，中／日／英皆可', head: '熱門作品的角色' },
+  vn: { label: '整部作品', popular: popularWorks, search: searchWorks, hint: '搜尋作品名，中／日／英皆可', head: '熱門作品' },
+  char: { label: '單獨角色', popular: popularCharacters, search: searchCharacters, hint: '搜尋角色名，中／日／英皆可', head: '熱門作品的角色' },
 };
 
 let open = null;
@@ -17,7 +17,7 @@ export function closePicker() {
 }
 export const refreshPicker = () => open?.refresh();
 
-// api: { items(), add(item), remove(key), setChars(key, ids), canRemove(item), done() }
+// api: { mode(), items(), add(item), remove(key), setChars(key, ids), canRemove(item), done() }
 export function openPicker(api) {
   closePicker();
   let tab = 'vn', results = [], seq = 0, timer;
@@ -78,8 +78,17 @@ export function openPicker(api) {
     }));
   }
 
+  const heading = h('span');
+  const note = h('p', { className: 'muted' });
+  const tabBar = h('div', { className: 'tabs' }, tabs);
   function draw() {
-    const items = api.items();
+    const work = api.mode() === 'work';
+    heading.textContent = work ? '作品題庫 ' : '角色題庫 ';
+    note.textContent = work ? '猜作品：加 2 部以上，臥底會拿其中另一部。' : '猜角色：加整部作品（可再挑角色），或單獨加角色。';
+    tabBar.hidden = work;
+    // 房主中途改玩法時，角色分頁要退回作品
+    if (work && (tab === 'char' || editing)) { tab = 'vn'; editing = null; load(); }
+    const items = poolFor(api.items(), api.mode());
     const keys = new Set(items.map(x => x.key));
     count.textContent = `${items.length} / ${POOL_MAX}`;
     const current = editing && items.find(x => x.key === editing);
@@ -93,9 +102,9 @@ export function openPicker(api) {
       remove.disabled = !allowed;
       remove.ariaLabel = `移除 ${x.title}`;
       return h('div', { className: 'chip' }, thumb(x), h('span', {}, x.title),
-        x.type === 'vn' ? button(x.chars?.length ? `已挑 ${x.chars.length} 人` : '挑角色', () => editChars(x.key), 'mini') : null,
+        x.type === 'vn' && !work ? button(x.chars?.length ? `已挑 ${x.chars.length} 人` : '挑角色', () => editChars(x.key), 'mini') : null,
         remove);
-    }) : [h('p', { className: 'muted' }, '還沒加任何東西，會從熱門作品抽角色。')]));
+    }) : [h('p', { className: 'muted' }, '還沒加任何東西，會從熱門作品裡抽。')]));
     grid.replaceChildren(...results.map(item => tile(item, keys)));
   }
 
@@ -169,9 +178,10 @@ export function openPicker(api) {
   const done = () => { clearTimeout(timer); closePicker(); api.done?.(); };
   const sheet = h('div', { className: 'sheet', role: 'dialog', ariaLabel: '題庫' },
     h('div', { className: 'sheet-head' },
-      h('nav', { className: 'topbar' }, h('span'), h('h2', {}, '題庫 ', count), button('完成', done, 'text strong')),
+      h('nav', { className: 'topbar' }, h('span'), h('h2', {}, heading, count), button('完成', done, 'text strong')),
+      note,
       h('form', { onsubmit: e => { e.preventDefault(); input.blur(); clearTimeout(timer); load(); } }, input),
-      h('div', { className: 'tabs' }, tabs)),
+      tabBar),
     h('div', { className: 'sheet-body', onscroll: () => { if (!editing) loadMore(); } }, chosen, status, grid, tail, cast));
   document.body.append(sheet);
   document.body.classList.add('locked');

@@ -122,12 +122,24 @@ export function segmented(label, key, options) {
   });
   return h('div', { className: 'seg' }, h('span', {}, label), h('div', {}, buttons));
 }
-export const rules = (custom = settings.pool.length > 0) => section('規則',
+const MODES = [['char', '猜角色', '卡片是一名角色'], ['work', '猜作品', '卡片是一部作品']];
+
+export const modePicker = (current, choose) => section('1. 玩什麼',
+  h('div', { className: 'modes' }, MODES.map(([value, title, note]) => {
+    const b = button('', () => choose(value), value === current ? 'on' : '');
+    b.ariaPressed = String(value === current);
+    b.append(h('b', {}, title), h('small', {}, note));
+    return b;
+  })));
+
+// 猜作品只看作品，單獨加的角色不算
+export const poolFor = (pool, mode) => (mode === 'work' ? pool.filter(x => x.type === 'vn') : pool);
+
+export const rules = (mode, custom) => section('3. 規則',
   h('div', { className: 'card' },
-    segmented('玩法', 'mode', [['char', '角色模式（猜角色）'], ['work', '作品模式（猜作品）']]),
     segmented('難度（兩張卡有多像）', 'difficulty', [['easy', '簡單'], ['normal', '普通'], ['hard', '困難']]),
     custom ? null : segmented('題材', 'topic', [['romance', '戀愛向'], ['all', '全部']]),
-    custom ? null : segmented('角色性別（角色模式）', 'cast', [['f', '女角'], ['m', '男角'], ['any', '不限']]),
+    custom || mode === 'work' ? null : segmented('角色性別', 'cast', [['f', '女角'], ['m', '男角'], ['any', '不限']]),
     segmented('本局候選清單', 'board', [[true, '開（可查資料）'], [false, '關']]),
     stepper('臥底人數', 'undercover', 1, 3),
     stepper('白板人數', 'blank', 0, 2)));

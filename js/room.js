@@ -4,7 +4,7 @@ import { dealRoles, winner, shuffle } from './game.js';
 export const BOARD_MIN = 5;
 
 export const createRoom = code => ({
-  code, phase: 'lobby', players: [], cards: null, board: [], pool: [], round: 0, order: [], votes: {}, log: '', winner: null,
+  code, phase: 'lobby', players: [], cards: null, board: [], pool: [], mode: 'char', round: 0, order: [], votes: {}, log: '', winner: null,
 });
 
 const find = (room, id) => room.players.find(p => p.id === id);
@@ -118,7 +118,9 @@ export function poolItem(x) {
 export function act(room, id, action, fromHost = false) {
   const me = find(room, id);
   if (!me) return;
-  if (action.type === 'addBot' && fromHost) {
+  if (action.type === 'setMode' && room.phase === 'lobby' && fromHost) {
+    room.mode = action.mode === 'work' ? 'work' : 'char';
+  } else if (action.type === 'addBot' && fromHost) {
     addBot(room);
   } else if (action.type === 'removeBots' && room.phase === 'lobby' && fromHost) {
     room.players = room.players.filter(p => !p.bot);
@@ -168,7 +170,8 @@ export function viewFor(room, id) {
   return {
     code: room.code, phase: room.phase, round: room.round, log: room.log, winner: room.winner,
     order: room.order,
-    kind: room.cards?.civilian.kind === 'work' ? 'work' : 'char',
+    mode: room.mode ?? 'char',
+    kind: room.cards ? (room.cards.civilian.kind === 'work' ? 'work' : 'char') : room.mode ?? 'char',
     pool: room.pool.map(({ by, ...x }) => ({ ...x, mine: by === id })),
     players: room.players.map(p => ({
       id: p.id, name: p.name, bot: !!p.bot, online: p.online, alive: p.alive, seen: p.seen,

@@ -2,7 +2,7 @@ import { dealRoles, winner } from './game.js';
 import { drawPairWithRetry } from './vndb.js';
 import { createRoom, join, leave, deal, act, viewFor, ROLE } from './room.js';
 import { hostPeer, joinPeer, newCode } from './net.js';
-import { h, button, screen, cardView, NOUN, currentScreen, commonView, recentCards, rememberCards, settings, rules, segmented, section, topbar, thumb } from './ui.js';
+import { h, button, screen, cardView, NOUN, currentScreen, commonView, recentCards, rememberCards, settings, rules, modePicker, poolFor, segmented, section, topbar, thumb } from './ui.js';
 import { openPicker, closePicker, refreshPicker } from './picker.js';
 import { popularWorks } from './vndb.js';
 import { openHelp } from './help.js';
@@ -68,7 +68,7 @@ function startHost(code, name, saved) {
       if (undercover + blank >= room.players.length / 2) { error = '臥底加白板必須少於一半人數'; return update(); }
       busy = true; error = ''; update();
       try {
-        const pair = await drawPairWithRetry({ ...settings, pool: room.pool, exclude: recentCards() });
+        const pair = await drawPairWithRetry({ ...settings, mode: room.mode ?? 'char', pool: room.pool, exclude: recentCards() });
         rememberCards(pair);
         deal(room, { undercover, blank }, pair);
       } catch (e) { error = e.message; }
@@ -166,6 +166,7 @@ function render(v, ctx) {
     }
     const addPool = () => openPicker({
       items: () => view.pool,
+      mode: () => view.mode,
       add: item => ctx.send({ type: 'poolAdd', item }),
       remove: key => ctx.send({ type: 'poolRemove', key }),
       setChars: (key, chars) => ctx.send({ type: 'poolChars', key, chars }),
@@ -181,13 +182,15 @@ function render(v, ctx) {
       section(`玩家 ${v.players.length} 人`, playerList(),
         ctx.host && v.players.length < 12 ? button('加一個電腦玩家（人不夠或測試用）', () => ctx.send({ type: 'addBot' })) : null,
         ctx.host && v.players.some(p => p.bot) ? button('移除電腦玩家', () => ctx.send({ type: 'removeBots' }), 'text quiet') : null),
-      section('題庫', poolPreview(v.pool),
-        button(v.pool.length ? '新增或調整題庫' : '自己挑作品和角色', addPool),
-        ctx.host && !v.pool.length ? segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']]) : null),
-      ctx.host ? rules(v.pool.length > 0) : null,
+      ctx.host ? modePicker(v.mode, mode => ctx.send({ type: 'setMode', mode }))
+        : h('p', { className: 'log' }, v.mode === 'work' ? '本局玩法：猜作品' : '本局玩法：猜角色'),
+      section(ctx.host ? '2. 題庫' : '題庫', poolPreview(v.pool, v.mode),
+        button(poolFor(v.pool, v.mode).length ? '新增或調整題庫' : v.mode === 'work' ? '自己挑作品' : '自己挑作品和角色', addPool),
+        ctx.host && !poolFor(v.pool, v.mode).length ? segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']]) : null),
+      ctx.host ? rules(v.mode, poolFor(v.pool, v.mode).length > 0) : null,
       quit,
     ], ctx.host
-      ? Object.assign(button(ctx.busy ? '抽卡中…' : v.players.length < 3 ? '至少要 3 人才能開始' : '開始發牌', ctx.deal, 'primary'),
+      ? Object.assign(button(ctx.busy ? '抽卡中…' : v.players.length < 3 ? '至少要 3 人才能開始' : v.mode === 'work' ? '發牌（猜作品）' : '發牌（猜角色）', ctx.deal, 'primary'),
         { disabled: !!ctx.busy || v.players.length < 3 })
       : h('p', { className: 'muted center' }, '等房主開始'));
   }
@@ -262,12 +265,14 @@ function render(v, ctx) {
 }
 
 // 題庫縮圖；沒自選時顯示熱門作品封面
-export function poolPreview(pool) {
+export function poolPreview(all, mode) {
+  const pool = poolFor(all, mode);
   const row = h('div', { className: 'covers' });
   const fill = items => row.replaceChildren(...items.map(x => h('figure', {}, thumb(x), h('figcaption', {}, x.title))));
   if (pool.length) fill(pool);
   else popularWorks().then(w => fill(w.items.slice(0, 8)), () => row.replaceChildren(h('p', { className: 'muted' }, '封面載入失敗')));
-  return h('div', {}, h('p', { className: 'muted' }, pool.length ? `自選 ${pool.length} 項` : '目前從熱門作品抽角色'), row);
+  const text = pool.length ? `自選 ${pool.length} 項` : mode === 'work' ? '目前從熱門作品裡抽' : '目前從熱門作品抽角色';
+  return h('div', {}, h('p', { className: 'muted' }, text), row);
 }
 
 const helpButton = button('?', () => openHelp(currentScreen()), 'helpbtn');

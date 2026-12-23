@@ -5,7 +5,7 @@ import { ROLE } from './room.js';
 import { openBoard } from './board.js';
 import { BOARD_MIN } from './room.js';
 import { shuffle } from './game.js';
-import { h, button, screen, cardView, NOUN, commonView, recentCards, rememberCards, settings, stepper, segmented, section, topbar, rules } from './ui.js';
+import { h, button, screen, cardView, NOUN, commonView, recentCards, rememberCards, settings, stepper, segmented, section, topbar, rules, modePicker, poolFor } from './ui.js';
 import { openPicker } from './picker.js';
 import { home, poolPreview } from './app.js';
 
@@ -15,20 +15,23 @@ settings.players = 6;
 export function startLocal(error) {
   const addPool = () => openPicker({
     items: () => settings.pool,
+    mode: () => settings.mode,
     add: item => settings.pool.push(item),
     remove: key => { settings.pool = settings.pool.filter(x => x.key !== key); },
     setChars: (key, chars) => { settings.pool = settings.pool.map(x => (x.key === key ? { ...x, chars } : x)); },
     canRemove: () => true,
     done: () => startLocal(),
   });
+  const custom = poolFor(settings.pool, settings.mode).length > 0;
   screen('local', [
     topbar('單機傳閱', () => home()),
     error ? h('p', { className: 'alert', role: 'alert' }, error) : null,
     section('玩家', h('div', { className: 'card' }, stepper('人數', 'players', 3, 12))),
-    section('題庫', poolPreview(settings.pool),
-      button(settings.pool.length ? '新增或調整題庫' : '自己挑作品和角色', addPool),
-      settings.pool.length ? null : segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']])),
-    rules(),
+    modePicker(settings.mode, mode => { settings.mode = mode; startLocal(); }),
+    section('2. 題庫', poolPreview(settings.pool, settings.mode),
+      button(custom ? '新增或調整題庫' : settings.mode === 'work' ? '自己挑作品' : '自己挑作品和角色', addPool),
+      custom ? null : segmented('熱門範圍', 'poolSize', [[100, '前 100'], [200, '前 200'], [500, '前 500']])),
+    rules(settings.mode, custom),
   ], button('抽卡開始', start, 'primary'));
 }
 

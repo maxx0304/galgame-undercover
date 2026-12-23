@@ -250,7 +250,8 @@ export function toWorkCard(v, picked = false) {
 
 export async function drawWorks({ poolSize, pool = [], difficulty = 'normal', topic = 'romance', exclude = [] }) {
   const ids = shuffle(pool.filter(x => x.type === 'vn').map(x => x.id)).slice(0, 30);
-  if (pool.length && ids.length < 2) throw new Error('作品模式的題庫至少要 2 部作品（角色不算），或清空題庫');
+  // 單獨加的角色只用在猜角色；沒有自選作品就用熱門作品
+  if (ids.length === 1) throw new Error('猜作品的題庫至少要 2 部作品，再加一部或移除它');
   const results = ids.length
     ? (await post('vn', { filters: byId(ids), fields: WORK_CARD_FIELDS, results: 30 })).results
     : await popularFrom(await popularFilter(poolSize, topic), poolSize, WORK_CARD_FIELDS);

@@ -111,3 +111,13 @@ test('挑角色：只有加入者或房主能改，格式不對的忽略', () =>
   act(room, 'g1', { type: 'poolChars', key: 'v17', chars: ['c1', 'x', 'c1'] });
   assert.deepEqual(room.pool[0].chars, ['c1']);
 });
+
+test('玩法由房主決定，房內的人看得到', () => {
+  const room = createRoom('ABCDE');
+  join(room, 'host', 'H'); join(room, 'g1', 'A');
+  act(room, 'g1', { type: 'setMode', mode: 'work' });
+  assert.equal(viewFor(room, 'g1').mode, 'char');
+  act(room, 'host', { type: 'setMode', mode: 'work' }, true);
+  assert.equal(viewFor(room, 'g1').mode, 'work');
+  assert.equal(viewFor(room, 'g1').kind, 'work');
+});
